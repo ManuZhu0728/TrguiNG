@@ -32,12 +32,18 @@
 > * Earlier EE releases ported five features from [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG). EE retains the full-height sidebar, Web UI font size control and double-click selection. For group sizes and error groups, EE now uses the upstream implementations by [@qu1ck](https://github.com/openscopeproject/TrguiNG/commit/512b63c) and [@TotoLinDev](https://github.com/openscopeproject/TrguiNG/pull/357).
 > * Right-click the filter sidebar and enable **Select all filtered torrents on double-click**. Double-clicking a group selects only its visible search results. The status bar shows the selected count and size.
 > * EE migrates settings from older EE and jayzcoder builds and checks free space in the default download directory.
+> * In Beta2, right-click the table header to enable **Related torrents** or the sidebar to enable **Cross-seeding**. The count includes the current torrent. Click it to see which torrents share all or some file paths.
+> * In the removal dialog, choose **Delete data only if no other torrent uses it** to check for shared files on this Transmission server. **Shift+Delete** preselects unconditional data deletion.
+> * Use **Copy** in the torrent menu for names, directories, full paths or magnet links. Under **Stopped**, filter by **Completed** or **Incomplete**.
 >
 > **中文**
 >
 > * 早期 EE 从 [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG) 移植了五项功能。EE 继续保留全高侧栏布局、网页端字号调整和双击分组全选。分组体积展示和错误分组现已分别采用 [@qu1ck](https://github.com/openscopeproject/TrguiNG/commit/512b63c) 和 [@TotoLinDev](https://github.com/openscopeproject/TrguiNG/pull/357) 的上游实现。
 > * 在筛选侧栏右键菜单中开启**双击分组全选筛选结果**，双击分组即可选中组内符合当前搜索条件的任务。状态栏显示已选数量和体积。
 > * EE 支持迁移旧 EE 和 jayzcoder 汉化版的设置，并按默认下载目录查询剩余空间。
+> * Beta2 可右键表头开启**关联任务数**，或右键侧栏开启**辅种状态**。计数包含当前任务，点击数字可查看哪些任务的文件路径完全或部分重合。
+> * 在删除框勾选**仅删除无其他任务引用的数据**，可检查当前 Transmission 实例中的共享文件。**Shift+Delete** 预选的是**同时删除数据**，会跳过共享检查。
+> * 右键任务可批量**复制**名称、保存目录、完整路径或磁力链接。**已暂停**下可分别筛选**已完成**和**未完成**的任务。
 >
 > </details>
 >
