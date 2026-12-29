@@ -1,9 +1,52 @@
+> [!IMPORTANT]
+> ### Unofficial Fork / 非官方分支声明
+>
+> **TrguiNG EE (Enhanced Edition)** is an unofficial fork of [TrguiNG](https://github.com/openscopeproject/TrguiNG) for NAS and private tracker users. We focus on the Web UI and maintain desktop compatibility. EE supports English, Simplified and Traditional Chinese, Russian and Spanish.
+>
+> **TrguiNG EE（增强版）** 是 [TrguiNG](https://github.com/openscopeproject/TrguiNG) 的非官方分支，面向 NAS 和 PT 用户，优先维护 WebUI，兼顾桌面端。支持英语、简体中文、繁体中文、俄语和西班牙语。
+>
+> <details>
+> <summary><strong>🤖 AI Attribution & Translation Details / AI 模型与翻译说明</strong></summary>
+>
+> **English**
+>
+> * Early EE releases used **GPT-5.1** for code changes and **Gemini 3 Pro** for translation and string replacement. The initial Simplified Chinese translation was refined by hand with reference to [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG). The first Traditional Chinese translation was AI-converted from Simplified Chinese.
+> * [@ManuZhu0728](https://github.com/ManuZhu0728) contributed the i18n framework and Simplified Chinese to [upstream #339](https://github.com/openscopeproject/TrguiNG/pull/339). EE maintains Traditional Chinese, reusing the earlier translation and adapting new strings with OpenCC and manual edits.
+> * Thanks to [@abubaca4](https://github.com/abubaca4) for the [original Russian translation](https://github.com/ManuZhu0728/TrguiNG/pull/3) and [upstream updates](https://github.com/openscopeproject/TrguiNG/pull/354), and to [@PedroFlores199](https://github.com/PedroFlores199) for [Spanish](https://github.com/openscopeproject/TrguiNG/pull/347).
+>
+> **中文**
+>
+> * 早期 EE 使用 **GPT-5.1** 辅助修改代码，使用 **Gemini 3 Pro** 翻译和替换界面文案。简体中文经 AI 初译后，参考 [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG) 人工润色。最初的繁体中文由 AI 根据简体中文转换。
+> * [@ManuZhu0728](https://github.com/ManuZhu0728) 将国际化框架和简体中文提交至[上游 #339](https://github.com/openscopeproject/TrguiNG/pull/339)。EE 继续维护繁体中文，沿用已有译文，并通过 OpenCC 转换和人工调整补充新词条。
+> * 感谢 [@abubaca4](https://github.com/abubaca4) 贡献[早期俄语翻译](https://github.com/ManuZhu0728/TrguiNG/pull/3)并在[上游补全](https://github.com/openscopeproject/TrguiNG/pull/354)，感谢 [@PedroFlores199](https://github.com/PedroFlores199) 贡献[西班牙语翻译](https://github.com/openscopeproject/TrguiNG/pull/347)。
+>
+> [Translation guide / 翻译指南](src/i18n/README.md) · [Language files / 语言文件](src/i18n/locales/)
+>
+> </details>
+>
+> <details>
+> <summary><strong>✨ Additional Features / 额外功能支持</strong></summary>
+>
+> **English**
+>
+> * Earlier EE releases ported five features from [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG). EE retains the full-height sidebar, Web UI font size control and double-click selection. For group sizes and error groups, EE now uses the upstream implementations by [@qu1ck](https://github.com/openscopeproject/TrguiNG/commit/512b63c) and [@TotoLinDev](https://github.com/openscopeproject/TrguiNG/pull/357).
+> * Right-click the filter sidebar and enable **Select all filtered torrents on double-click**. Double-clicking a group selects only its visible search results. The status bar shows the selected count and size.
+> * EE migrates settings from older EE and jayzcoder builds and checks free space in the default download directory.
+>
+> **中文**
+>
+> * 早期 EE 从 [jayzcoder/TrguiNG](https://github.com/jayzcoder/TrguiNG) 移植了五项功能。EE 继续保留全高侧栏布局、网页端字号调整和双击分组全选。分组体积展示和错误分组现已分别采用 [@qu1ck](https://github.com/openscopeproject/TrguiNG/commit/512b63c) 和 [@TotoLinDev](https://github.com/openscopeproject/TrguiNG/pull/357) 的上游实现。
+> * 在筛选侧栏右键菜单中开启**双击分组全选筛选结果**，双击分组即可选中组内符合当前搜索条件的任务。状态栏显示已选数量和体积。
+> * EE 支持迁移旧 EE 和 jayzcoder 汉化版的设置，并按默认下载目录查询剩余空间。
+>
+> </details>
+>
+> **Disclaimer** — EE began as an AI-assisted proof of concept. The current revision was developed with help from Codex. Code quality may differ from upstream. Back up your settings before trying a test build.
+>
+> **免责声明** — EE 最初是一个由 AI 辅助开发的概念验证项目，本次修订由 Codex 协助完成。代码质量可能与上游存在差异。试用测试版前请备份设置。
+
 # TrguiNG EE
 **Remote GUI for Transmission torrent daemon**
-
-EE is an unofficial fork of [TrguiNG](https://github.com/openscopeproject/TrguiNG) for NAS and private tracker users.
-
-EE 是面向 NAS 和 PT 用户的非官方增强版。支持繁体中文、Web 字号调整和全高侧栏布局。右键点击侧栏可开启“双击分组全选筛选结果”，状态栏显示已选数量和体积。详见[设计与发布约定](docs/EE_DESIGN.md)。
 
 ![GitHub release](https://img.shields.io/github/v/release/ManuZhu0728/TrguiNG)
 ![Downloads](https://img.shields.io/github/downloads/ManuZhu0728/TrguiNG/total)
@@ -40,11 +83,13 @@ Transmission v2.40 or later is required.
 
 ## Downloads
 
-You can get the latest release from the
-[releases page](https://github.com/ManuZhu0728/TrguiNG/releases).
+[Stable releases / 正式版](https://github.com/ManuZhu0728/TrguiNG/releases/latest) · [All releases, including Web UI betas / 全部版本（含 WebUI 测试版）](https://github.com/ManuZhu0728/TrguiNG/releases)
 
-Web test builds are available as artifacts of the
-[build workflow](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml).
+In `1.5.1-r2-beta1`, `1.5.1` is the upstream release, `r2` is the second EE revision on that baseline, and `beta1` is its first Web UI test build. The About dialog and release notes identify the exact upstream commit.
+
+`1.5.1-r2-beta1` 以原版 `1.5.1` 为基线。旧版 `v1.5.1-ee` 计作第一次发行，`r2` 表示同一基线的第二次修订，`beta1` 表示该修订的首个 WebUI 测试版。实际采用的上游提交见「关于」和发行说明。详见[设计与发布约定](docs/EE_DESIGN.md)。
+
+[Build artifacts / 构建产物](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml)
 
 ## Compiling
 
