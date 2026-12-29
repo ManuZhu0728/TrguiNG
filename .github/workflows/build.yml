@@ -182,10 +182,9 @@ jobs:
         env:
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
         with:
-          name: TrguiNG EE ${{ needs.build-web.outputs.version }}
+          name: v${{ needs.build-web.outputs.version }}
           draft: true
           prerelease: ${{ needs.build-web.outputs.stable == 'false' }}
-          generate_release_notes: true
           files: ./artifacts/**/*
           body: |
             Upstream TrguiNG ${{ needs.build-web.outputs.upstream }}
