@@ -49,6 +49,7 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 1. 修改版本配置后运行 [`./update_version.sh`](../update_version.sh)，同步 npm、Tauri、Cargo 和两个锁文件中的内部版本。
 2. 在仓库根目录运行 `npm ci` 和 `npm run build-web`，得到 `dist/trguing-web-<展示版本>.zip`。[Webpack](../webpack.common.mjs) 生成的展示版本供关于页面和 ZIP 共用，本地可用 `TRGUING_VERSION` 覆盖。
 3. [构建流程](../.github/workflows/build.yml) 手动运行时只生成构建产物。推送匹配展示版本的标签后创建发布草稿。测试标签（如 `v1.5.1-r2-beta1`）只打 Web 包并标记为 Pre-release。正式标签（如 `v1.5.1-r2`）同时构建桌面包，发布前用旧 EE 安装包验证升级。
+4. 要在 Web 测试包上传成功后直接公开预发布版，使用附注标签，标题单独写 `[publish-beta]`，空一行后写发行说明。其他标签仍保留草稿，正式版始终手动发布。
 
 ## 修改原则
 

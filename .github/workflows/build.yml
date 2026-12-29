@@ -161,7 +161,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Download the previously uploaded artifacts
       - uses: actions/download-artifact@v4
@@ -189,6 +191,17 @@ jobs:
           files: ./artifacts/**/*
           body: |
             Upstream TrguiNG ${{ needs.build-web.outputs.upstream }}
+
+      - name: Publish the Web beta when requested by the annotated tag
+        if: needs.build-web.outputs.stable == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          if [[ $(git tag -l --format='%(tag) %(contents:subject)' "$tag") == "$tag [publish-beta]" ]]; then
+            git tag -l --format='%(contents:body)' "$tag" |
+              gh release edit "$tag" --draft=false --prerelease --latest=false --notes-file -
+          fi
 
   update_aur:
     name: Publish AUR package
