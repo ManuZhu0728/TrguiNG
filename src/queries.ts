@@ -365,19 +365,24 @@ export function useSession(enabled: boolean) {
     });
 }
 
-export function useFreeSpace(session: SessionInfo | undefined, enabled: boolean) {
+export function useFreeSpace(session: SessionInfo | undefined, enabled: boolean, directory?: string) {
     const server = useContext(ServerConfigContext);
     const client = useTransmissionClient();
-    const path = session?.["download-dir"] as string ?? "";
-    const { data } = useQuery({
+    const defaultPath = session?.["download-dir"] as string ?? "";
+    const path = directory ?? defaultPath;
+    const { data, isFetching } = useQuery({
         queryKey: [...SessionKeys.all(server.name), "free-space", path],
         enabled: enabled && path !== "" && (session?.["rpc-version"] as number) >= 15,
-        refetchInterval: 1000 * server.intervals.session,
+        refetchInterval: directory === undefined ? 1000 * server.intervals.session : false,
         queryFn: async () => await client.getFreeSpace(path).catch(() => null),
     });
 
-    const bytes = data ?? session?.["download-dir-free-space"];
-    return typeof bytes === "number" && bytes >= 0 ? bytes : undefined;
+    const bytes = data ?? (path === defaultPath ? session?.["download-dir-free-space"] : undefined);
+    return {
+        bytes: typeof bytes === "number" && bytes >= 0 ? bytes : undefined,
+        loading: isFetching && data === undefined,
+        unavailable: data === null,
+    };
 }
 
 export function useSessionFull(enabled: boolean) {

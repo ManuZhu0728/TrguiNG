@@ -19,12 +19,14 @@
 import type { ModalProps } from "@mantine/core";
 import {
     Button, Divider, Group, Loader, Modal, TagsInput,
-    Text, TextInput, ActionIcon, Menu, ScrollArea,
+    Text, TextInput, ActionIcon, Combobox, ScrollArea, useCombobox,
 } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import classes from "./common.module.css";
 import { ConfigContext, ServerConfigContext } from "config";
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { pathMapFromServer, pathMapToServer } from "trutil";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { bytesToHumanReadableStr, pathMapFromServer, pathMapToServer } from "trutil";
+import { useFreeSpace, useSession } from "queries";
 import * as Icon from "react-bootstrap-icons";
 import { useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
 import { useHotkeysContext } from "hotkeys";
@@ -119,6 +121,7 @@ export interface LocationData {
     inputLabel?: string,
     disabled?: boolean,
     focusPath?: boolean,
+    allowDefault?: boolean,
 }
 
 export function useTorrentLocation(): LocationData {
@@ -133,23 +136,14 @@ export function useTorrentLocation(): LocationData {
             paths.sort();
         }
         setLastPaths(paths);
+        return paths;
     }, [config, serverConfig]);
 
     const [path, setPath] = useState<string>("");
 
-    const pathRef = useRef(path);
-    pathRef.current = path;
-
     useEffect(() => {
-        updateLastPaths();
-        setPath("");
+        setPath(updateLastPaths()[0] ?? "");
     }, [updateLastPaths]);
-
-    useEffect(() => {
-        if (!lastPaths.includes(pathRef.current) && lastPaths.length > 0) {
-            setPath(lastPaths[0]);
-        }
-    }, [lastPaths]);
 
     const browseHandler = useCallback(() => {
         const mappedLocation = pathMapFromServer(path, serverConfig);
@@ -171,7 +165,8 @@ export function useTorrentLocation(): LocationData {
 
     const removePath = useCallback((dir: string) => {
         config.removeSaveDir(serverConfig.name, dir);
-        updateLastPaths();
+        const paths = updateLastPaths();
+        setPath((current) => current === dir ? paths[0] ?? "" : current);
     }, [config, serverConfig, updateLastPaths]);
 
     return { path, setPath, lastPaths, addPath, removePath, browseHandler };
@@ -180,89 +175,128 @@ export function useTorrentLocation(): LocationData {
 export function TorrentLocation(props: LocationData) {
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
+    const { torrents } = useServerTorrentData();
+    const { data: session } = useSession(false);
+    const defaultPath = props.allowDefault === true ? session?.["download-dir"] as string : undefined;
+    const target = props.path || defaultPath || "";
+    const [directory] = useDebouncedValue(target, 300);
+    const space = useFreeSpace(session, props.disabled !== true && directory === target, directory);
+    const pending = directory !== target || space.loading;
 
-    return (
+    const [search, setSearch] = useState("");
+    const combobox = useCombobox({
+        onDropdownClose: () => {
+            combobox.resetSelectedOption();
+            setSearch("");
+        },
+    });
+
+    const groups = useMemo(() => {
+        const seen = new Set<string>();
+        const unique = (path: string) => {
+            const key = path.replaceAll("\\", "/").replace(/\/+$/, "") || path;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        };
+        return [
+            { name: "presetDirectories", paths: config.values.interface.preconfiguredDirs.filter(unique) },
+            { name: "directoryHistory", paths: props.lastPaths.filter(unique), removable: true },
+            { name: "torrentDirectories", paths: torrents.map((torrent) => torrent.downloadDir as string).filter(unique).sort() },
+        ];
+    }, [config, props.lastPaths, torrents]);
+
+    const matches = combobox.dropdownOpened
+        ? groups.map((group) => ({
+            ...group,
+            paths: group.paths.filter((path) => path.toLowerCase().includes(search)),
+        })).filter((group) => group.paths.length > 0)
+        : [];
+
+    return <>
         <Group align="flex-end">
-            <TextInput
-                value={props.path}
-                label={props.inputLabel}
-                disabled={props.disabled}
-                onChange={(e) => { props.setPath(e.currentTarget.value); }}
-                style={{ flexGrow: 1 }}
-                data-autofocus={props.focusPath}
-                rightSection={
-                    <Menu
-                        position="left-start"
-                        withinPortal
-                        returnFocus
-                        middlewares={{ shift: true, flip: false }}
-                        offset={{ mainAxis: -20, crossAxis: 30 }}
-                    >
-                        <Menu.Target>
+            <Combobox
+                store={combobox}
+                onOptionSubmit={(path) => {
+                    props.setPath(path);
+                    combobox.closeDropdown();
+                }}
+            >
+                <Combobox.Target>
+                    <TextInput
+                        value={props.path}
+                        label={props.inputLabel}
+                        placeholder={defaultPath}
+                        disabled={props.disabled}
+                        onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            props.setPath(value);
+                            setSearch(value.toLowerCase());
+                            combobox.resetSelectedOption();
+                            combobox.openDropdown();
+                        }}
+                        onClick={() => { combobox.openDropdown(); }}
+                        onBlur={() => { combobox.closeDropdown(); }}
+                        style={{ flexGrow: 1 }}
+                        data-autofocus={props.focusPath}
+                        rightSection={
                             <ActionIcon
                                 variant="subtle"
-                                title={t("modals.common.directoryHistory")}
-                                aria-label={t("modals.common.directoryHistory")}
-                                py="md"
-                                disabled={
-                                    props.disabled === true
-                                    || (props.lastPaths.length === 0
-                                        && config.values.interface.preconfiguredDirs.length === 0)
-                                }
+                                title={t("modals.common.selectDirectory")}
+                                aria-label={t("modals.common.selectDirectory")}
+                                disabled={props.disabled === true || groups.every((group) => group.paths.length === 0)}
+                                onMouseDown={(event) => { event.preventDefault(); }}
+                                onClick={() => {
+                                    combobox.targetRef.current?.focus();
+                                    if (search !== "") setSearch("");
+                                    else combobox.toggleDropdown();
+                                }}
                             >
-                                <Icon.ClockHistory size="16" />
+                                <Icon.ChevronDown size="16" />
                             </ActionIcon>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                            <ScrollArea.Autosize
-                                type="auto"
-                                mah="calc(100vh - 0.5rem)"
-                                miw="35rem"
-                                offsetScrollbars
-                                styles={{ viewport: { paddingBottom: 0 } }}
-                            >
-                                {config.values.interface.preconfiguredDirs.map((path) => (
-                                    <Menu.Item key={path} onClick={() => { props.setPath(path); }}>
-                                        {path}
-                                    </Menu.Item>
-                                ))}
-                                {config.values.interface.preconfiguredDirs.length > 0 && props.lastPaths.length > 0
-                                    && <Menu.Divider />}
-                                {props.lastPaths.map((path) => (
-                                    <Menu.Item
-                                        key={path}
-                                        onClick={() => { props.setPath(path); }}
-                                        rightSection={
-                                            <ActionIcon
-                                                variant="subtle"
-                                                component="div"
-                                                title={t("modals.common.removePath")}
-                                                aria-label={t("modals.common.removePath")}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    props.removePath(path);
-                                                }}
-                                                className="list-delete-icon"
-                                            >
-                                                <Icon.Trash size="12" />
-                                            </ActionIcon>
-                                        }
-                                    >
-                                        {path.length > 0 ? path : t("modals.common.emptyPath")}
-                                    </Menu.Item>
-                                ))}
-                            </ScrollArea.Autosize>
-                        </Menu.Dropdown>
-                    </Menu>
-                }
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-            />
+                        }
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck="false"
+                    />
+                </Combobox.Target>
+                <Combobox.Dropdown hidden={matches.length === 0}>
+                    <Combobox.Options>
+                        <ScrollArea.Autosize mah={240} type="auto" offsetScrollbars>
+                            {matches.map((group) => <Combobox.Group key={group.name} label={t("modals.common." + group.name)}>
+                                {group.paths.map((path) => <Combobox.Option key={path} value={path} aria-label={path || t("modals.common.emptyPath")}>
+                                    <Group wrap="nowrap" justify="space-between">
+                                        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                                            {path || t("modals.common.emptyPath")}
+                                        </Text>
+                                        {group.removable === true && <ActionIcon
+                                            variant="subtle"
+                                            title={t("modals.common.removePath")}
+                                            aria-label={t("modals.common.removePath")}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                props.removePath(path);
+                                            }}
+                                            className="list-delete-icon"
+                                        >
+                                            <Icon.Trash size="12" />
+                                        </ActionIcon>}
+                                    </Group>
+                                </Combobox.Option>)}
+                            </Combobox.Group>)}
+                        </ScrollArea.Autosize>
+                    </Combobox.Options>
+                </Combobox.Dropdown>
+            </Combobox>
             {TAURI && <Button onClick={props.browseHandler} disabled={props.disabled}>{t("modals.common.browse")}</Button>}
         </Group>
-    );
+        {props.disabled !== true && target !== "" && <Text size="xs" c="dimmed" mt={4}>
+            {t("statusbar.free", {
+                size: pending ? "…" : space.bytes === undefined ? t("version.unknown") : bytesToHumanReadableStr(space.bytes),
+            })}
+            {!pending && space.bytes === undefined && space.unavailable && " · " + t("modals.common.checkDirectory")}
+        </Text>}
+    </>;
 }
 
 interface TorrentLabelsProps {

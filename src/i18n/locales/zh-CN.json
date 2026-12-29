@@ -257,6 +257,9 @@
     },
     "modals": {
         "common": {
+            "presetDirectories": "预设目录",
+            "torrentDirectories": "已有任务目录",
+            "checkDirectory": "请检查目录是否存在且可访问",
             "save": "保存",
             "cancel": "取消",
             "close": "关闭",

@@ -79,7 +79,7 @@ export function Statusbar({ session, updates, torrents, filteredTorrents, select
     const [sections, setSections] = useState(config.values.interface.statusBarSections);
     const [sectionsMap, setSectionsMap] = useState(getSectionsMap(sections));
     const showFreeSpace = sections[sectionsMap["Free space"]].visible;
-    const freeSpace = useFreeSpace(session, updates && showFreeSpace);
+    const { bytes: freeSpace } = useFreeSpace(session, updates && showFreeSpace);
 
     useEffect(() => {
         config.values.interface.statusBarGlobalSpeeds = showGlobalSpeeds;

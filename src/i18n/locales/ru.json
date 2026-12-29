@@ -257,6 +257,9 @@
     },
     "modals": {
         "common": {
+            "presetDirectories": "Заданные папки",
+            "torrentDirectories": "Папки торрентов",
+            "checkDirectory": "Проверьте, существует ли папка и доступна ли она",
             "save": "Сохранить",
             "cancel": "Отмена",
             "close": "Закрыть",

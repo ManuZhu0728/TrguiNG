@@ -150,6 +150,6 @@ svg:not(:root) {
     display: none;
 }
 
-.mantine-Menu-item:hover .list-delete-icon {
+[data-combobox-option]:hover .list-delete-icon {
     display: block;
 }

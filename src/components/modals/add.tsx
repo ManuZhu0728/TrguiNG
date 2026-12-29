@@ -59,7 +59,12 @@ function AddCommon(props: AddCommonProps) {
     const rpcVersion = useServerRpcVersion();
 
     return <>
-        <TorrentLocation {...props.location} inputLabel={t("modals.add.downloadDirectory")} disabled={props.disabled} />
+        <TorrentLocation
+            {...props.location}
+            inputLabel={t("modals.add.downloadDirectory")}
+            disabled={props.disabled}
+            allowDefault
+        />
         {rpcVersion >= 17
             && <TorrentLabels
                 labels={props.labels}

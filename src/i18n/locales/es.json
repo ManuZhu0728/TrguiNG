@@ -257,6 +257,9 @@
     },
     "modals": {
         "common": {
+            "presetDirectories": "Directorios predefinidos",
+            "torrentDirectories": "Directorios en uso",
+            "checkDirectory": "Comprueba que el directorio exista y sea accesible",
             "save": "Guardar",
             "cancel": "Cancelar",
             "close": "Cerrar",

@@ -257,6 +257,9 @@
     },
     "modals": {
         "common": {
+            "presetDirectories": "預設目錄",
+            "torrentDirectories": "現有任務的目錄",
+            "checkDirectory": "請確認目錄存在且可存取",
             "save": "儲存",
             "cancel": "取消",
             "close": "關閉",
