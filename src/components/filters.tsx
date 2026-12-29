@@ -45,6 +45,12 @@ interface NamedFilter {
 interface StatusFilter extends NamedFilter {
     required?: boolean,
     name: StatusFilterName,
+    children?: NamedFilter[],
+}
+
+function isCompleted(t: Torrent) {
+    return t.status === Status.seeding
+        || (t.sizeWhenDone > 0 && Math.max(t.sizeWhenDone - t.haveValid, 0) === 0);
 }
 
 const statusFilters: StatusFilter[] = [
@@ -61,10 +67,7 @@ const statusFilters: StatusFilter[] = [
     },
     {
         name: "Completed",
-        filter: (t: Torrent) => {
-            return t.status === Status.seeding
-                || (t.sizeWhenDone > 0 && Math.max(t.sizeWhenDone - t.haveValid, 0) === 0);
-        },
+        filter: isCompleted,
         icon: StatusIcons.Completed,
     },
     {
@@ -90,6 +93,18 @@ const statusFilters: StatusFilter[] = [
         name: "Stopped",
         filter: (t: Torrent) => t.status === Status.stopped,
         icon: StatusIcons.Stopped,
+        children: [
+            {
+                name: "Completed",
+                filter: (t) => t.status === Status.stopped && isCompleted(t),
+                icon: StatusIcons.CompletedStopped,
+            },
+            {
+                name: "Incomplete",
+                filter: (t) => t.status === Status.stopped && !isCompleted(t),
+                icon: StatusIcons.Stopped,
+            },
+        ],
     },
     {
         name: "Error",
@@ -141,6 +156,7 @@ interface CommonFilterRowProps extends WithCurrentFilters {
 interface FilterRowProps extends CommonFilterRowProps {
     filter: NamedFilter,
     label?: string,
+    indented?: boolean,
     stats: {
         count: number,
         size: number,
@@ -196,7 +212,8 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
     return <Flex
         align="center"
         gap="sm"
-        px="xs"
+        pl={props.indented === true ? "xl" : "xs"}
+        pr="xs"
         tabIndex={-1}
         className={props.currentFilters.find((f) => f.id === props.id) !== undefined ? "selected" : ""}
         onClick={(event) => {
@@ -551,9 +568,10 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
         const newStatusFiltersVisibility = { ...statusFiltersVisibility };
         newStatusFiltersVisibility[filterName] = !statusFiltersVisibility[filterName];
         setStatusFiltersVisibility(newStatusFiltersVisibility);
-        const selectedFilter = currentFilters.find((f) => f.id === filterId);
-        if (selectedFilter != null) {
-            setCurrentFilters({ verb: "toggle", filter: selectedFilter });
+        for (const filter of currentFilters) {
+            if (filter.id === filterId || filter.id.startsWith(`${filterId}-`)) {
+                setCurrentFilters({ verb: "toggle", filter });
+            }
         }
     }, [statusFiltersVisibility, currentFilters, setCurrentFilters]);
 
@@ -662,16 +680,20 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
             </MemoSectionsContextMenu>
             {sections[sectionsMap.Status].visible && <div style={{ order: sectionsMap.Status }}>
                 <Divider mx="sm" label={t("filters.sections.Status")} labelPosition="center" />
-                {statusFilters.map((f) =>
-                    (f.required === true || statusFiltersVisibility[f.name])
-                    && <FilterRow
-                        key={`status-${f.name}`}
-                        id={`status-${f.name}`}
-                        filter={f}
-                        label={statusLabel(f.name)}
-                        stats={statCount(torrents.filter(f.filter))}
-                        {...rowProps}
-                    />)}
+                {statusFilters.map((parent) =>
+                    (parent.required === true || statusFiltersVisibility[parent.name])
+                    && [parent, ...(parent.children ?? [])].map((f) => {
+                        const id = f === parent ? `status-${f.name}` : `status-${parent.name}-${f.name}`;
+                        return <FilterRow
+                            key={id}
+                            id={id}
+                            filter={f}
+                            indented={f !== parent}
+                            label={statusLabel(f.name)}
+                            stats={statCount(torrents.filter(f.filter))}
+                            {...rowProps}
+                        />;
+                    }))}
             </div>}
             {sections[sectionsMap.Directories].visible && <div style={{ order: sectionsMap.Directories }}>
                 <Divider

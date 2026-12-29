@@ -70,6 +70,7 @@
             "All Torrents": "所有种子",
             "Downloading": "下载中",
             "Completed": "已完成",
+            "Incomplete": "未完成",
             "Active": "活动中",
             "Inactive": "非活动",
             "Running": "运行中",
