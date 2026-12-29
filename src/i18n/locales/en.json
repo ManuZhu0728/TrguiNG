@@ -16,7 +16,7 @@
         "altSpeedOn": "Turn alternative bandwidth mode on (F8)",
         "altSpeedOff": "Turn alternative bandwidth mode off (F8)",
         "searchPlaceholder": "search ({{hotkey}} + f)",
-        "searchHint": "search by name or path:somepath or label:somelabel",
+        "searchHint": "Name  path:folder  label:tag  tracker:domain  error:message",
         "clearSearch": "Clear",
         "layoutMenu": "Layout",
         "changeLayout": "Change layout",

@@ -16,7 +16,7 @@
         "altSpeedOn": "Включить альтернативное ограничение скорости (F8)",
         "altSpeedOff": "Выключить альтернативное ограничение скорости (F8)",
         "searchPlaceholder": "поиск ({{hotkey}} + f)",
-        "searchHint": "Поиск по имени, пути (path:путь) или метке (label:метка)",
+        "searchHint": "Имя  path:путь  label:метка  tracker:домен  error:текст",
         "clearSearch": "Очистить",
         "layoutMenu": "Макет",
         "changeLayout": "Изменить макет",

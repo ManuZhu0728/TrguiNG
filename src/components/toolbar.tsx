@@ -203,9 +203,10 @@ function Toolbar(props: ToolbarProps) {
     const { searchRef } = props;
 
     const onSearchClear = useCallback(() => {
+        debouncedSetSearchTerms.cancel();
         if (searchRef.current != null) searchRef.current.value = "";
         props.setSearchTerms([]);
-    }, [props, searchRef]);
+    }, [debouncedSetSearchTerms, props, searchRef]);
 
     const handlers = useButtonHandlers(props, altSpeedMode, setAltSpeedMode);
 
@@ -378,6 +379,7 @@ function Toolbar(props: ToolbarProps) {
                 mx="sm"
                 leftSection={<Icon.Search size="1rem" />}
                 placeholder={searchPlaceholder}
+                title={t("toolbar.searchHint")}
                 rightSection={<ActionIcon variant="subtle" onClick={onSearchClear} title={t("toolbar.clearSearch")}>
                     <Icon.XLg size="1rem" color="var(--mantine-color-red-6)" />
                 </ActionIcon>}

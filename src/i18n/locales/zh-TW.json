@@ -16,7 +16,7 @@
         "altSpeedOn": "開啟替代頻寬模式 (F8)",
         "altSpeedOff": "關閉替代頻寬模式 (F8)",
         "searchPlaceholder": "搜尋 ({{hotkey}} + F)",
-        "searchHint": "依名稱搜尋，或使用 path:路徑 或 label:標籤",
+        "searchHint": "名稱  path:路徑  label:標籤  tracker:網域  error:錯誤訊息",
         "clearSearch": "清除",
         "layoutMenu": "版面配置",
         "changeLayout": "切換版面配置",

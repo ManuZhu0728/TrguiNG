@@ -92,19 +92,15 @@ function getTrackerDlCount(torrent: TorrentBase): number {
     return counts.reduce((total, current) => total + Math.max(current, 0), 0);
 }
 
-const portRe = /:\d+$/;
-const httpRe = /^https?:\/\//;
+export function trackerHost(tracker: TrackerStats) {
+    return (tracker.host as string).replace(/^[a-z]+:\/\//i, "").replace(/:\d+$/, "");
+}
 
 function getTorrentMainTracker(t: TorrentBase, ignoredPrefixesRe: RegExp): string {
     if (t.trackerStats.length === 0) return "<No trackers>";
-    let host = t.trackerStats[0].host as string;
-    const portMatch = portRe.exec(host);
-    if (portMatch != null) host = host.substring(0, portMatch.index);
+    const host = trackerHost(t.trackerStats[0]);
     const prefixMatch = ignoredPrefixesRe.exec(host);
-    if (prefixMatch?.groups !== undefined) host = host.substring(prefixMatch.groups.prefix.length + 1);
-    const httpMatch = httpRe.exec(host);
-    if (httpMatch != null) host = host.substring(httpMatch[0].length);
-    return host;
+    return prefixMatch?.groups === undefined ? host : host.substring(prefixMatch.groups.prefix.length + 1);
 }
 
 function getSeedsTotal(t: TorrentBase) {
