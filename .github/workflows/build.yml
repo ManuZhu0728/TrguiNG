@@ -162,8 +162,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       # Download the previously uploaded artifacts
       - uses: actions/download-artifact@v4
@@ -198,6 +196,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$GITHUB_REF_NAME
+          # checkout can point the runner's tag at the commit, losing the annotation.
+          git fetch --no-tags --depth=1 origin "+refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-list -1 "$tag")" = "$GITHUB_SHA"
           if [[ $(git tag -l --format='%(tag) %(contents:subject)' "$tag") == "$tag [publish-beta]" ]]; then
             git tag -l --format='%(contents:body)' "$tag" |
               gh release edit "$tag" --draft=false --prerelease --latest=false --notes-file -
