@@ -658,6 +658,15 @@
         "minutes": "分鐘"
     },
     "editTrackers": {
+        "replace": "替換網域",
+        "list": "編輯清單",
+        "from": "原網域",
+        "to": "新網域",
+        "loadError": "無法讀取 Tracker 清單。",
+        "invalid": "請輸入網域，不含通訊協定、連接埠或路徑。",
+        "replaceHint": "僅替換完全相符的網域，保留通訊協定、連接埠、路徑及參數。",
+        "matches": "符合 {{torrents}} 個任務，共 {{urls}} 個 Tracker 網址。",
+        "overwriteHint": "儲存後將覆寫所有選取任務的 Tracker 清單。",
         "errorUpdatingTorrent": "更新種子失敗",
         "editTorrentTrackers": "編輯種子 Tracker",
         "trackerListHint": "Tracker 清單，每行一個，空行分隔層級",

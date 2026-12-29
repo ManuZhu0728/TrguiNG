@@ -57,9 +57,10 @@ interface SaveCancelModalProps extends ModalProps {
     onSave: () => void,
     onClose: () => void,
     saveLoading?: boolean,
+    saveDisabled?: boolean,
 }
 
-export function SaveCancelModal({ onSave, onClose, children, saveLoading, ...other }: SaveCancelModalProps) {
+export function SaveCancelModal({ onSave, onClose, children, saveLoading, saveDisabled, ...other }: SaveCancelModalProps) {
     const { t } = useTranslation();
     return (
         <HkModal onClose={onClose} {...other}>
@@ -67,7 +68,12 @@ export function SaveCancelModal({ onSave, onClose, children, saveLoading, ...oth
             {children}
             <Divider my="sm" />
             <Group justify="center" gap="md">
-                <Button onClick={onSave} variant="filled" data-autofocus>
+                <Button
+                    onClick={onSave}
+                    variant="filled"
+                    disabled={saveDisabled}
+                    data-autofocus
+                >
                     {saveLoading === true ? <Loader size="1rem" /> : t("modals.common.save")}
                 </Button>
                 <Button onClick={onClose} variant="light">{t("modals.common.cancel")}</Button>

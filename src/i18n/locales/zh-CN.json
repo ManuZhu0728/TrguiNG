@@ -658,6 +658,15 @@
         "minutes": "分钟"
     },
     "editTrackers": {
+        "replace": "替换域名",
+        "list": "编辑列表",
+        "from": "原域名",
+        "to": "新域名",
+        "loadError": "无法读取 Tracker 列表。",
+        "invalid": "请输入域名，不含协议、端口或路径。",
+        "replaceHint": "仅替换完全匹配的域名，保留协议、端口、路径和参数。",
+        "matches": "已匹配 {{torrents}} 个任务，共 {{urls}} 条 Tracker 地址。",
+        "overwriteHint": "保存后将覆盖所有选中任务的 Tracker 列表。",
         "errorUpdatingTorrent": "更新种子失败",
         "editTorrentTrackers": "编辑种子 Tracker",
         "trackerListHint": "Tracker 列表，每行一个，空行分隔层级",

@@ -181,10 +181,10 @@ export class TransmissionClient {
      * is then the list of removed ids. When `diff` is false, `removed` is
      * undefined. Diff mode is supported only by RPC protocol version 15+.
      */
-    async getTorrents(fields: TorrentAllFieldsType[], diff = false): Promise<[TorrentBase[], number[] | undefined]> {
+    async getTorrents(fields: TorrentAllFieldsType[], diff = false, ids?: number[]): Promise<[TorrentBase[], number[] | undefined]> {
         const request = {
             method: "torrent-get",
-            arguments: diff ? { fields, ids: "recently-active" } : { fields },
+            arguments: { fields, ids: diff ? "recently-active" : ids },
         };
 
         const response = await this._sendRpc(request);

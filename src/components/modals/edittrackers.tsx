@@ -17,39 +17,72 @@
  */
 
 import { useTranslation } from "react-i18next";
-import React, { useCallback, useContext, useEffect, useMemo } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ModalState } from "./common";
 import { SaveCancelModal, TorrentsNames } from "./common";
 import { useForm } from "@mantine/form";
-import { useMutateTorrent, useTorrentDetails } from "queries";
+import { type TorrentMutationVariables, useMutateTorrent, useTorrentTrackers } from "queries";
 import { notifications } from "@mantine/notifications";
-import { Button, Grid, LoadingOverlay, Text, Textarea } from "@mantine/core";
+import { Autocomplete, Button, Grid, LoadingOverlay, SegmentedControl, Text, Textarea, TextInput } from "@mantine/core";
 import { ConfigContext } from "config";
-import type { TrackerStats } from "rpc/torrent";
+import type { TorrentBase, TrackerStats } from "rpc/torrent";
 import { useServerRpcVersion, useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
 
-interface FormValues {
-    trackerList: string,
+// Only capture the host in the authority. Rebuilding a URL can change its port or escape sequences.
+const trackerHost = /^([a-z]+:\/\/(?:[^/?#@\s]+@)?)([^:/?#@\s]+)/gim;
+
+function validDomain(value: string) {
+    return value.length <= 253 && value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
+function replacements(torrents: TorrentBase[], from: string, to: string) {
+    const updates: TorrentMutationVariables[] = [];
+    let urls = 0;
+    for (const torrent of torrents) {
+        const before = urls;
+        const trackerList = (torrent.trackerList as string).replace(trackerHost, (url, prefix: string, host: string) => {
+            if (host.toLowerCase() !== from) return url;
+            urls++;
+            return prefix + to;
+        });
+        if (urls > before) updates.push({ torrentIds: [torrent.id], fields: { trackerList } });
+    }
+    return { updates, urls };
 }
 
 export function EditTrackers(props: ModalState) {
+    return props.opened ? <TrackerEditor {...props} /> : null;
+}
+
+function TrackerEditor(props: ModalState) {
     const { t } = useTranslation();
     const rpcVersion = useServerRpcVersion();
     const config = useContext(ConfigContext);
     const serverData = useServerTorrentData();
     const selected = useServerSelectedTorrents();
 
-    const torrentId = useMemo(() => {
-        if (serverData.current === undefined || !selected.has(serverData.current)) {
-            return [...selected][0];
+    const { data: torrents, isLoading, isError } = useTorrentTrackers(selected, rpcVersion);
+    const torrent = torrents?.find((item) => item.id === serverData.current) ?? torrents?.[0];
+    const [replace, setReplace] = useState(rpcVersion >= 17 && selected.size > 1);
+    const [source, setSource] = useState("");
+    const [target, setTarget] = useState("");
+    const from = source.trim().toLowerCase();
+    const to = target.trim().toLowerCase();
+    const hosts = useMemo(() => {
+        const domains = new Set<string>();
+        if (rpcVersion >= 17) {
+            torrents?.forEach((item) => {
+                for (const match of (item.trackerList as string).matchAll(trackerHost)) domains.add(match[2].toLowerCase());
+            });
         }
-        return serverData.current;
-    }, [selected, serverData]);
+        return Array.from(domains).sort();
+    }, [torrents, rpcVersion]);
+    const { updates, urls } = useMemo(() => replacements(replace ? torrents ?? [] : [], from, to),
+        [replace, torrents, from, to]);
+    const disabled = isError || torrent === undefined
+        || (replace && (!validDomain(from) || !validDomain(to) || from === to || urls === 0));
 
-    const { data: torrent, isLoading } = useTorrentDetails(
-        torrentId ?? -1, torrentId !== undefined && props.opened, false, true);
-
-    const form = useForm<FormValues>({});
+    const form = useForm({ initialValues: { trackerList: "" } });
 
     const { setValues } = form;
     useEffect(() => {
@@ -64,7 +97,18 @@ export function EditTrackers(props: ModalState) {
     const { mutate } = useMutateTorrent();
 
     const onSave = useCallback(() => {
-        if (torrentId === undefined || torrent === undefined) return;
+        if (disabled || torrent === undefined) return;
+        const onError = () => {
+            notifications.show({
+                message: t("editTrackers.errorUpdatingTorrent"),
+                color: "red",
+            });
+        };
+        if (replace) {
+            mutate(updates, { onError });
+            props.close();
+            return;
+        }
         const dedupedTrackers: string[] = [];
         for (const tracker of form.values.trackerList.split("\n")) {
             if (tracker !== "" && dedupedTrackers.includes(tracker)) continue;
@@ -95,18 +139,10 @@ export function EditTrackers(props: ModalState) {
                     trackerRemove: toRemove,
                 },
             },
-            {
-                onError: (e) => {
-                    console.error("Failed to update torrent properties", e);
-                    notifications.show({
-                        message: t("editTrackers.errorUpdatingTorrent"),
-                        color: "red",
-                    });
-                },
-            },
+            { onError },
         );
         props.close();
-    }, [torrentId, torrent, rpcVersion, mutate, selected, form.values, props, t]);
+    }, [disabled, replace, updates, torrent, rpcVersion, mutate, selected, form.values, props, t]);
 
     const addDefaultTrackers = useCallback(() => {
         let list = form.values.trackerList;
@@ -115,22 +151,52 @@ export function EditTrackers(props: ModalState) {
         form.setFieldValue("trackerList", list);
     }, [config, form]);
 
-    return <>
-        {props.opened
-            && <SaveCancelModal
-                opened={props.opened}
-                size="lg"
-                onClose={props.close}
-                onSave={onSave}
-                centered
-                title={t("editTrackers.editTorrentTrackers")}
-                mih="25rem"
-            >
-                <LoadingOverlay visible={isLoading} />
-                <Grid align="center">
-                    <Grid.Col>
-                        <TorrentsNames />
-                    </Grid.Col>
+    return <SaveCancelModal
+        opened
+        size="lg"
+        onClose={props.close}
+        onSave={onSave}
+        saveDisabled={disabled}
+        centered
+        title={t("editTrackers.editTorrentTrackers")}
+    >
+        <LoadingOverlay visible={isLoading} />
+        <TorrentsNames />
+        {rpcVersion >= 17 && <SegmentedControl
+            fullWidth
+            my="sm"
+            value={replace ? "replace" : "list"}
+            onChange={(value) => { setReplace(value === "replace"); }}
+            data={[
+                { value: "replace", label: t("editTrackers.replace") },
+                { value: "list", label: t("editTrackers.list") },
+            ]}
+        />}
+        {isError
+            ? <Text c="red">{t("editTrackers.loadError")}</Text>
+            : replace
+                ? <>
+                    <Autocomplete
+                        label={t("editTrackers.from")}
+                        data={hosts}
+                        value={source}
+                        onChange={setSource}
+                        error={from !== "" && !validDomain(from) && t("editTrackers.invalid")}
+                    />
+                    <TextInput
+                        label={t("editTrackers.to")}
+                        value={target}
+                        onChange={(event) => { setTarget(event.currentTarget.value); }}
+                        error={to !== "" && !validDomain(to) && t("editTrackers.invalid")}
+                        autoComplete="off"
+                    />
+                    <Text size="sm" c="dimmed" mt="sm">{t("editTrackers.replaceHint")}</Text>
+                    <Text fw={500}>{t("editTrackers.matches", { torrents: updates.length, urls })}</Text>
+                </>
+                : <Grid align="center">
+                    {selected.size > 1 && <Grid.Col>
+                        <Text c="orange">{t("editTrackers.overwriteHint")}</Text>
+                    </Grid.Col>}
                     <Grid.Col span={8}>
                         <Text>{t("editTrackers.trackerListHint")}</Text>
                     </Grid.Col>
@@ -145,7 +211,6 @@ export function EditTrackers(props: ModalState) {
                             {...form.getInputProps("trackerList")}
                         />
                     </Grid.Col>
-                </Grid>
-            </SaveCancelModal>}
-    </>;
+                </Grid>}
+    </SaveCancelModal>;
 }

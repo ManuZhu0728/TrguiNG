@@ -171,6 +171,25 @@ export function useTorrentRelations(enabled: boolean, torrents?: Torrent[]) {
     });
 }
 
+export function useTorrentTrackers(selected: Set<number>, rpcVersion: number) {
+    const server = useContext(ServerConfigContext);
+    const client = useTransmissionClient();
+    const ids = Array.from(selected);
+    const field = rpcVersion >= 17 ? "trackerList" : "trackerStats";
+
+    return useQuery({
+        queryKey: [...TorrentKeys.all(server.name), field, ids],
+        enabled: ids.length > 0,
+        cacheTime: 0,
+        retry: false,
+        refetchOnWindowFocus: false,
+        queryFn: async () => {
+            const [torrents] = await client.getTorrents(["id", "name", "status", field], false, ids);
+            return torrents;
+        },
+    });
+}
+
 export function useTorrentDetails(torrentId: number, enabled: boolean, lookupIps: boolean, disableRefetch?: boolean) {
     const serverConfig = useContext(ServerConfigContext);
     const client = useTransmissionClient();

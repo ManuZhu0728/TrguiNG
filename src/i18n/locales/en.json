@@ -669,6 +669,15 @@
         "minutes": "minutes"
     },
     "editTrackers": {
+        "replace": "Replace domain",
+        "list": "Edit list",
+        "from": "Current domain",
+        "to": "New domain",
+        "loadError": "Unable to read the tracker lists.",
+        "invalid": "Enter a domain without a protocol, port or path.",
+        "replaceHint": "Only exact hostnames change. The protocol, port, path and query stay the same.",
+        "matches": "Matching torrents: {{torrents}} · Tracker URLs: {{urls}}",
+        "overwriteHint": "Saving replaces the tracker lists of all selected torrents.",
         "errorUpdatingTorrent": "Error updating torrent",
         "editTorrentTrackers": "Edit torrent trackers",
         "trackerListHint": "Tracker list, one per line, empty line between tiers",

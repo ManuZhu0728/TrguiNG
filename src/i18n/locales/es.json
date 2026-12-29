@@ -680,6 +680,15 @@
         "minutes": "minutos"
     },
     "editTrackers": {
+        "replace": "Sustituir dominio",
+        "list": "Editar lista",
+        "from": "Dominio actual",
+        "to": "Dominio nuevo",
+        "loadError": "No se pudieron leer las listas de trackers.",
+        "invalid": "Introduce el dominio sin protocolo, puerto ni ruta.",
+        "replaceHint": "Solo se reemplaza el dominio exacto. Se conservan el protocolo, el puerto, la ruta y los parámetros.",
+        "matches": "Torrents coincidentes: {{torrents}} · URL de trackers: {{urls}}",
+        "overwriteHint": "Al guardar se sustituirán las listas de trackers de todos los torrents seleccionados.",
         "errorUpdatingTorrent": "Error al actualizar el torrent",
         "editTorrentTrackers": "Editar trackers del torrent",
         "trackerListHint": "Lista de trackers, uno por línea, con una línea vacía entre niveles",
