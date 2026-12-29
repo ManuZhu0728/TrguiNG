@@ -17,9 +17,9 @@
  */
 
 import { ActionIcon, Box, Button, Checkbox, Divider, Flex, Group, Menu, SegmentedControl, Text, Textarea, TextInput } from "@mantine/core";
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ModalState, LocationData } from "./common";
-import { HkModal, TorrentLabels, TorrentLocation, useTorrentLocation } from "./common";
+import { HkModal, LimitedNamesList, TorrentLabels, TorrentLocation, useTorrentLocation } from "./common";
 import type { PriorityNumberType } from "rpc/transmission";
 import { PriorityColors, PriorityStrings } from "rpc/transmission";
 import type { Torrent } from "rpc/torrent";
@@ -104,9 +104,11 @@ function AddCommon(props: AddCommonProps) {
     </>;
 }
 
+export type TorrentSource = string | string[] | { files: File[] };
+
 interface AddCommonModalProps extends ModalState {
     serverName: string,
-    uri: string | File | undefined,
+    uri: TorrentSource | undefined,
     tabsRef: React.RefObject<ServerTabsRef>,
 }
 
@@ -450,155 +452,68 @@ export function AddMagnet(props: AddCommonModalProps) {
     </>;
 }
 
-async function readLocalTorrent(file: File, errorMessage: string): Promise<string> {
-    return await new Promise((resolve) => {
+async function readLocalTorrent(file: File): Promise<TorrentFileData> {
+    return await new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onloadend = () => {
-            const b64 = (reader.result as string).match(/data:[^/]*\/[^;]*;base64,(.*)/)?.[1];
-            if (b64 === undefined) {
-                throw Error(errorMessage);
-            }
-            resolve(b64);
+        reader.onload = () => {
+            resolve({
+                torrentPath: "",
+                metadata: (reader.result as string).split(",")[1],
+                name: file.name,
+                hash: "",
+                files: null,
+                trackers: [],
+                length: 0,
+            });
+        };
+        reader.onerror = () => {
+            reject(new Error(file.name));
         };
         reader.readAsDataURL(file);
     });
 }
 
-function useTauriReadFile(
-    props: AddCommonModalProps,
+function useReadTorrents(
+    { opened, uri, close }: AddCommonModalProps,
     torrentData: TorrentFileData[] | undefined,
     setTorrentData: React.Dispatch<React.SetStateAction<TorrentFileData[] | undefined>>,
 ) {
     const { t } = useTranslation();
     useEffect(() => {
-        if (TAURI && props.opened && torrentData === undefined) {
-            const readFile = async (path: string | string[] | null) => {
-                if (path == null) {
-                    return undefined;
-                }
-                if (Array.isArray(path)) {
-                    return await Promise.all(path.map(
-                        async (p) => await invoke<TorrentFileData>("read_file", { path: p })));
-                }
-                return [await invoke<TorrentFileData>("read_file", { path })];
-            };
+        if (!opened || torrentData !== undefined) return;
 
-            let uri = props.uri;
-            if (typeof uri === "string" && uri.startsWith("file://")) {
-                uri = decodeURIComponent(uri.substring(7));
-            }
+        const read = async () => {
+            if (typeof uri === "object" && "files" in uri) return await Promise.all(uri.files.map(readLocalTorrent));
+            if (!TAURI) return undefined;
 
-            const pathPromise = typeof uri === "string"
-                ? Promise.resolve(uri)
-                : dialogOpen({
-                    title: t("modals.add.selectTorrentFileDialog"),
-                    filters: [{
-                        name: t("modals.common.torrentFile"),
-                        extensions: ["torrent"],
-                    }],
-                    multiple: true,
-                });
-
-            pathPromise.then(readFile)
-                .then((torrentData) => {
-                    setTorrentData(torrentData);
-                    if (torrentData === undefined) {
-                        props.close();
-                    }
-                }).catch((e) => {
-                    notifications.show({
-                        title: t("modals.add.notifications.errorReadingTorrent"),
-                        message: String(e),
-                        color: "red",
-                    });
-                    props.close();
-                });
-        }
-    }, [props, setTorrentData, torrentData, t]);
-}
-
-function useWebappReadFile(
-    props: AddCommonModalProps,
-    filesInputRef: React.RefObject<HTMLInputElement>,
-    close: () => void,
-    setTorrentData: React.Dispatch<React.SetStateAction<TorrentFileData[] | undefined>>,
-) {
-    const { t } = useTranslation();
-    useEffect(() => {
-        if (!TAURI && props.opened) {
-            if (props.uri === undefined) {
-                if (filesInputRef.current != null) {
-                    filesInputRef.current.value = "";
-                    filesInputRef.current.click();
-                }
-                close();
-            } else {
-                const file = props.uri as File;
-                readLocalTorrent(file, t("modals.add.notifications.errorReadingFile")).then((b64) => {
-                    setTorrentData([{
-                        torrentPath: "",
-                        metadata: b64,
-                        name: file.name,
-                        hash: "",
-                        files: null,
-                        trackers: [],
-                        length: 0,
-                    }]);
-                }).catch(() => {
-                    notifications.show({
-                        title: t("modals.add.notifications.errorReadingFile"),
-                        message: file.name,
-                        color: "red",
-                    });
-                    close();
-                });
-            }
-        }
-    }, [props.opened, props.uri, close, filesInputRef, setTorrentData, t]);
-}
-
-function useFilesInput(
-    filesInputRef: React.RefObject<HTMLInputElement>,
-    close: () => void,
-    setTorrentData: React.Dispatch<TorrentFileData[] | undefined>,
-) {
-    const { t } = useTranslation();
-    useEffect(() => {
-        const input = filesInputRef.current;
-        const fileInputListener = (e: Event) => {
-            const element = e.target as HTMLInputElement;
-            if (element.files == null) {
-                close();
-            } else {
-                const files = [...element.files];
-                Promise.all(files.map(async (file) => await readLocalTorrent(file, t("modals.add.notifications.errorReadingFile")))).then((filesData) => {
-                    setTorrentData(filesData.map((b64, i) => ({
-                        torrentPath: "",
-                        metadata: b64,
-                        name: files[i].name,
-                        hash: "",
-                        files: null,
-                        trackers: [],
-                        length: 0,
-                    })));
-                }).catch((e) => {
-                    notifications.show({
-                        title: t("modals.add.notifications.errorReadingFile"),
-                        message: e,
-                        color: "red",
-                    });
-                    close();
-                });
-            }
+            const selection = uri ?? await dialogOpen({
+                title: t("modals.add.selectTorrentFileDialog"),
+                filters: [{
+                    name: t("modals.common.torrentFile"),
+                    extensions: ["torrent"],
+                }],
+                multiple: true,
+            });
+            if (selection == null || selection.length === 0) return undefined;
+            const paths = Array.isArray(selection) ? selection : [selection];
+            return await Promise.all(paths.map(async (item) => {
+                const path = item.startsWith("file://") ? decodeURIComponent(item.substring(7)) : item;
+                return await invoke<TorrentFileData>("read_file", { path });
+            }));
         };
 
-        if (!TAURI) {
-            input?.addEventListener("change", fileInputListener);
-        }
-        return () => {
-            if (!TAURI) input?.removeEventListener("change", fileInputListener);
-        };
-    }, [close, filesInputRef, setTorrentData, t]);
+        read().then((files) => {
+            if (files === undefined) close();
+            else setTorrentData(files);
+        }).catch((e) => {
+            notifications.show({
+                title: t(TAURI ? "modals.add.notifications.errorReadingTorrent" : "modals.add.notifications.errorReadingFile"),
+                message: String(e),
+                color: "red",
+            });
+            close();
+        });
+    }, [opened, uri, close, setTorrentData, torrentData, t]);
 }
 
 interface TorrentFileData {
@@ -620,6 +535,7 @@ export function AddTorrent(props: AddCommonModalProps) {
     const serverData = useServerTorrentData();
     const common = useCommonProps(props.opened);
     const [torrentData, setTorrentData] = useState<TorrentFileData[]>();
+    const [remaining, setRemaining] = useState<TorrentFileData[]>([]);
     const [torrentName, setTorrentName] = useState("");
     const defaultTorrentName = useMemo(() => {
         if (torrentData === undefined || torrentData.length < 1) return "";
@@ -635,11 +551,17 @@ export function AddTorrent(props: AddCommonModalProps) {
 
     const { close } = props;
 
-    const filesInputRef = useRef<HTMLInputElement>(null);
+    useReadTorrents(props, torrentData, setTorrentData);
 
-    useFilesInput(filesInputRef, close, setTorrentData);
-    useWebappReadFile(props, filesInputRef, close, setTorrentData);
-    useTauriReadFile(props, torrentData, setTorrentData);
+    const modalClose = useCallback(() => {
+        if (remaining.length > 0) {
+            setTorrentData([remaining[0]]);
+            setRemaining(remaining.slice(1));
+        } else {
+            setTorrentData(undefined);
+            close();
+        }
+    }, [close, remaining]);
 
     const fileTree = useMemo(() => new CachedFileTree(torrentData?.[0]?.hash ?? "", -1), [torrentData]);
     const [wantedSize, setWantedSize] = useState(0);
@@ -735,23 +657,21 @@ export function AddTorrent(props: AddCommonModalProps) {
         common.onAdd();
 
         if (existingTorrent === undefined) {
-            void Promise.all(torrentData.map(async (td) => {
-                return await addMutation.mutateAsync(
-                    {
-                        client,
-                        metainfo: td.metadata,
-                        downloadDir: common.props.location.path,
-                        labels: common.props.labels,
-                        paused: !common.props.start,
-                        sequential_download: common.props.sequential,
-                        bandwidthPriority: common.props.priority,
-                        unwanted: (td.files == null || torrentData.length > 1) ? undefined : fileTree.getUnwanted(),
-                        canRename: torrentData.length == 1,
-                        name: torrentName,
-                        filePath: td.torrentPath,
-                    },
-                );
-            }));
+            for (const td of torrentData) {
+                addMutation.mutate({
+                    client,
+                    metainfo: td.metadata,
+                    downloadDir: common.props.location.path,
+                    labels: common.props.labels,
+                    paused: !common.props.start,
+                    sequential_download: common.props.sequential,
+                    bandwidthPriority: common.props.priority,
+                    unwanted: (td.files == null || torrentData.length > 1) ? undefined : fileTree.getUnwanted(),
+                    canRename: torrentData.length === 1,
+                    name: torrentName,
+                    filePath: td.torrentPath,
+                });
+            }
 
             common.props.location.addPath(common.props.location.path);
         } else {
@@ -772,9 +692,8 @@ export function AddTorrent(props: AddCommonModalProps) {
                 },
             );
         }
-        setTorrentData(undefined);
-        close();
-    }, [client, torrentData, torrentName, existingTorrent, close, common, addMutation, fileTree, mutateAddTrackers, config, t]);
+        modalClose();
+    }, [client, torrentData, torrentName, existingTorrent, modalClose, common, addMutation, fileTree, mutateAddTrackers, config, t]);
 
     const shouldOpen = !config.values.interface.skipAddDialog && torrentData !== undefined;
     useEffect(() => {
@@ -785,27 +704,15 @@ export function AddTorrent(props: AddCommonModalProps) {
         }
     }, [onAdd, torrentData, shouldOpen, torrentName, defaultTorrentName]);
 
-    const modalClose = useCallback(() => {
-        setTorrentData(undefined);
-        close();
-    }, [close]);
-
     useEffect(() => {
         setTorrentName(defaultTorrentName);
-    }, [defaultTorrentName]);
+    }, [defaultTorrentName, torrentData]);
 
     const torrentExists = existingTorrent !== undefined;
 
     const [fullScreen, toggleFullScreen] = useToggle();
 
     return (<>
-        {!TAURI && <input
-            ref={filesInputRef}
-            type="file"
-            accept=".torrent"
-            multiple
-            style={{ position: "absolute", top: "-20rem", zIndex: -1 }}
-        />}
         {shouldOpen
             && <HkModal
                 opened={true}
@@ -819,7 +726,10 @@ export function AddTorrent(props: AddCommonModalProps) {
                     body: { display: fullScreen ? "flex" : "block", flexDirection: "column", flexGrow: 1 },
                 }}
                 title={<Flex w="100%" align="center">
-                    <span>{t("modals.add.title")}</span>
+                    <span>
+                        {t("modals.add.title")}
+                        {torrentData.length > 1 && ` (${torrentData.length})`}
+                    </span>
                     <Box className={classes.flexGrow} />
                     {TAURI && <>
                         <TabSwitchDropdown tabsRef={props.tabsRef} />
@@ -835,14 +745,16 @@ export function AddTorrent(props: AddCommonModalProps) {
                 </Flex>}
             >
                 <Divider my="sm" />
-                {torrentExists
-                    ? <Text c="red" fw="bold" fz="lg">{t("modals.add.torrentAlreadyExists")}</Text>
-                    : <TextInput
-                        aria-label={t("createTorrent.torrentName")}
-                        disabled={!TAURI || torrentData.length > 1}
-                        value={torrentName}
-                        onChange={(e) => setTorrentName(e.target.value)}
-                    />}
+                {torrentData.length > 1
+                    ? <LimitedNamesList names={torrentData.map((td) => td.name)} />
+                    : torrentExists
+                        ? <Text c="red" fw="bold" fz="lg">{t("modals.add.torrentAlreadyExists")}</Text>
+                        : <TextInput
+                            aria-label={t("createTorrent.torrentName")}
+                            disabled={!TAURI}
+                            value={torrentName}
+                            onChange={(e) => setTorrentName(e.target.value)}
+                        />}
                 <AddCommon {...common.props} disabled={torrentExists}>
                     {(wantedSize > 0 || torrentData[0].files != null)
                         && <Text>{bytesToHumanReadableStr(wantedSize)}</Text>}
@@ -887,6 +799,15 @@ export function AddTorrent(props: AddCommonModalProps) {
                     >
                         {!torrentExists ? t("modals.add.add") : t("modals.add.addTrackers")}
                     </Button>
+                    {torrentData.length > 1 && <Button
+                        variant="light"
+                        onClick={() => {
+                            setTorrentData([torrentData[0]]);
+                            setRemaining(torrentData.slice(1));
+                        }}
+                    >
+                        {t("modals.add.configureIndividually")}
+                    </Button>}
                     <Button onClick={modalClose} variant="light">{t("modals.add.cancel")}</Button>
                 </Group>
             </HkModal>}

@@ -336,14 +336,17 @@ export class TransmissionClient {
     }
 
     async torrentAdd(params: TorrentAddParams) {
-        const { url, unwanted, downloadDir, ...other } = params;
         const request = {
             method: "torrent-add",
             arguments: {
-                filename: url,
-                "download-dir": downloadDir !== "" ? downloadDir : undefined,
-                "files-unwanted": unwanted,
-                ...other,
+                filename: params.url,
+                metainfo: params.metainfo,
+                "download-dir": params.downloadDir !== "" ? params.downloadDir : undefined,
+                "files-unwanted": params.unwanted,
+                labels: params.labels,
+                paused: params.paused,
+                sequential_download: params.sequential_download,
+                bandwidthPriority: params.bandwidthPriority,
             },
         };
 

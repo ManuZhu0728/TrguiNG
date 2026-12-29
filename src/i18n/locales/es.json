@@ -292,6 +292,7 @@
             "magnetLinks": "Enlaces magnet, uno por línea",
             "add": "Añadir",
             "addTrackers": "Añadir trackers",
+            "configureIndividually": "Configurar por separado",
             "cancel": "Cancelar",
             "torrentAlreadyExists": "El torrent ya existe",
             "markAllWanted": "Descargar todos los archivos",

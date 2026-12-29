@@ -291,6 +291,7 @@
             "magnetLinks": "Magnet links, one per line",
             "add": "Add",
             "addTrackers": "Add trackers",
+            "configureIndividually": "Configure individually",
             "cancel": "Cancel",
             "torrentAlreadyExists": "Torrent already exists",
             "markAllWanted": "Mark all files wanted",

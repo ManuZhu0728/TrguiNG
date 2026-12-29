@@ -293,6 +293,7 @@
             "magnetLinks": "Magnet-ссылки, по одной на строку",
             "add": "Добавить",
             "addTrackers": "Добавить трекеры",
+            "configureIndividually": "Настроить по отдельности",
             "cancel": "Отмена",
             "torrentAlreadyExists": "Торрент уже существует",
             "markAllWanted": "Выбрать все файлы для загрузки",

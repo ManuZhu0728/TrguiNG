@@ -290,6 +290,7 @@
             "magnetLinks": "磁力链接，每行一个",
             "add": "添加",
             "addTrackers": "添加 Tracker",
+            "configureIndividually": "逐个设置",
             "cancel": "取消",
             "torrentAlreadyExists": "种子已存在",
             "markAllWanted": "标记所有文件为下载",
