@@ -57,6 +57,7 @@ macro_rules! define_languages {
 define_languages! {
     #[default] English => "en",
     SimplifiedChinese => "zh-CN",
+    TraditionalChinese => "zh-TW",
     Russian => "ru",
     Spanish => "es",
 }

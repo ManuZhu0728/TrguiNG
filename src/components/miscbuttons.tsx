@@ -72,7 +72,7 @@ export function ShowVersion(props: { sz?: string, btn?: MantineSize }) {
     );
 }
 
-export function FontSizeToggle() {
+export function FontSizeToggle({ sz = "1.1rem", btn = "lg" }: { sz?: string, btn?: MantineSize }) {
     const { t } = useTranslation();
     const { toggle } = useFontSize();
 
@@ -83,12 +83,12 @@ export function FontSizeToggle() {
     return (
         <ActionIcon
             variant="default"
-            size="lg"
+            size={btn}
             onClick={() => { toggle(); }}
             title={t("toolbar.toggleFontSize", { hotkey: `${modKeyString()} + =` })}
             my="auto"
         >
-            <FontSizeIcon width="1.1rem" height="1.1rem" fill="currentColor" />
+            <FontSizeIcon width={sz} height={sz} fill="currentColor" />
         </ActionIcon>
     );
 }

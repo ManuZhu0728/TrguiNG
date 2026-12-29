@@ -22,7 +22,7 @@ import * as Icon from "react-bootstrap-icons";
 import { Box, Flex, Menu } from "@mantine/core";
 import type { SessionInfo } from "rpc/client";
 import type { Torrent } from "rpc/torrent";
-import { ColorSchemeToggle, ShowVersion } from "components/miscbuttons";
+import { ColorSchemeToggle, FontSizeToggle, ShowVersion } from "components/miscbuttons";
 import { useFreeSpace } from "queries";
 import { ConfigContext, ServerConfigContext } from "config";
 import { useContextMenu } from "./contextmenu";
@@ -181,6 +181,7 @@ export function Statusbar({ session, updates, torrents, filteredTorrents, select
                 && <div style={{ flexShrink: 0, display: "flex", order: 100 }}>
                     <ShowVersion sz="0.9rem" btn="md" />
                     <ColorSchemeToggle sz="0.9rem" btn="md" />
+                    {!TAURI && <FontSizeToggle sz="0.9rem" btn="md" />}
                 </div>}
         </Flex>
     );

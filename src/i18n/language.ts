@@ -21,6 +21,7 @@
 export const languageNames = {
     en: "English",
     "zh-CN": "简体中文",
+    "zh-TW": "繁體中文",
     ru: "Русский",
     es: "Español",
 } as const;
@@ -39,7 +40,8 @@ export function resolveLanguage(preference: LanguagePreference, languages: reado
         const code = language.toLowerCase();
         const exact = availableLanguages.find((candidate) => candidate.toLowerCase() === code);
         if (exact !== undefined) return exact;
-        const base = code.split("-")[0];
+        const [base, variant] = code.split("-");
+        if (base === "zh" && ["hant", "tw", "hk", "mo"].includes(variant)) return "zh-TW";
         const related = availableLanguages.find((candidate) => candidate.toLowerCase().split("-")[0] === base);
         if (related !== undefined) return related;
     }

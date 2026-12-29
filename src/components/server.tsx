@@ -35,7 +35,7 @@ import type { ModalCallbacks } from "./modals/servermodals";
 import { MemoizedServerModals } from "./modals/servermodals";
 import { useAppHotkeys, useHotkeysContext } from "hotkeys";
 import { SplitLayout } from "./splitlayout";
-import { useDisclosure, useToggle } from "@mantine/hooks";
+import { useDisclosure } from "@mantine/hooks";
 import type { ServerTabsRef } from "./servertabs";
 import { useTranslation } from "react-i18next";
 
@@ -194,9 +194,10 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
 
     const [showFiltersPanel, { toggle: toggleFiltersPanel }] = useDisclosure(config.values.interface.showFiltersPanel);
     const [showDetailsPanel, { toggle: toggleDetailsPanel }] = useDisclosure(config.values.interface.showDetailsPanel);
-    const [mainSplit, toggleMainSplit] = useToggle<SplitType>([
-        config.values.interface.mainSplit,
-        config.values.interface.mainSplit === "vertical" ? "horizontal" : "vertical"]);
+    const [mainSplit, toggleMainSplit] = useReducer((layout: SplitType): SplitType => {
+        if (layout === "vertical") return "horizontal";
+        return layout === "horizontal" ? "sidebar" : "vertical";
+    }, config.values.interface.mainSplit);
 
     useEffect(() => {
         config.values.interface.showFiltersPanel = showFiltersPanel;

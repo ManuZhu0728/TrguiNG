@@ -33,9 +33,10 @@ translation-resource and i18next imports so the startup loader remains small.
 - Keep protocol values, paths, user input and daemon diagnostics unchanged.
 
 For Auto, browser language preferences are checked in order. Each preference is
-matched by its full language tag first, then by its base language. If several
-registered variants share a base, the first registered variant is used. An
-unsupported preference falls back to English. Explicit preferences are stored in
+matched by its full language tag first, then by its base language. Chinese uses
+Traditional Chinese for the Hant script or, when no script is given, the TW,
+HK and MO regions. Other Chinese preferences default to Simplified Chinese.
+If no preference matches, English is used. Explicit preferences are stored in
 the existing configuration; Auto leaves that preference unset.
 
 The Rust backend uses the same JSON files for native menus, notification titles

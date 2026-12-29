@@ -69,7 +69,7 @@ interface TableSettings {
 const TableNames = ["torrents", "filetree", "filetreebrief", "trackers", "peers"] as const;
 export type TableName = typeof TableNames[number];
 
-export type SplitType = "vertical" | "horizontal";
+export type SplitType = "vertical" | "horizontal" | "sidebar";
 
 const FilterSections = ["Status", "Directories", "Labels", "Trackers", "Errors"] as const;
 export type FilterSectionName = typeof FilterSections[number];
@@ -284,6 +284,7 @@ const DefaultSettings: Settings = {
         sashSizes: {
             vertical: [70, 30],
             horizontal: [20, 80],
+            sidebar: [20, 80],
         },
         filterSections: FilterSections.map((section) => ({
             section,
@@ -345,14 +346,47 @@ const DefaultSettings: Settings = {
     configVersion: 1,
 };
 
+// Older Chinese builds stored translated labels instead of stable section IDs.
+const legacySections = new Map<string, FilterSectionName | StatusbarSectionName | DetailsSectionsName>([
+    ["种子状态", "Status"], ["数据目录", "Directories"], ["用户标签", "Labels"],
+    ["服务器分布", "Trackers"], ["错误分布", "Errors"],
+    ["连接状态", "Connection"], ["下载速度", "Download speed "], ["上传速度", "Upload speed"],
+    ["剩余空间", "Free space"], ["列表总大小", "Total"], ["选中大小", "Selected"],
+    ["常规", "General"], ["文件", "Files"], ["块", "Pieces"], ["用户", "Peers"],
+    ["Tracker", "Trackers"], ["分割", "<spacer>"], ["数据统计", "Server statistics"],
+]);
+
+interface StoredInterface {
+    filterSections?: SectionsVisibility<string>,
+    statusBarSections?: SectionsVisibility<string>,
+    detailsTabs?: SectionsVisibility<string>,
+    showSizesInFilters?: boolean,
+    showFilterGroupSize?: boolean,
+}
+
+function migrateInterfaceSettings(settings: StoredInterface) {
+    for (const sections of [settings.filterSections, settings.statusBarSections, settings.detailsTabs]) {
+        for (const item of sections ?? []) {
+            item.section = legacySections.get(item.section) ?? item.section;
+        }
+    }
+    if (settings.showFilterGroupSize !== undefined) {
+        settings.showSizesInFilters ??= settings.showFilterGroupSize;
+        delete settings.showFilterGroupSize;
+    }
+}
+
 export class Config {
     values = DefaultSettings;
+    private clearLegacyLanguage = false;
 
     async read() {
         const merge = (await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")).default;
         try {
             const text = await readConfigText();
-            merge(this.values, JSON.parse(text));
+            const stored = JSON.parse(text) as { interface?: StoredInterface };
+            if (stored.interface !== undefined) migrateInterfaceSettings(stored.interface);
+            merge(this.values, stored);
             const overrides = this.values.interface.styleOverrides;
             const activeTheme = this.values.interface.theme === "auto" ? "light" : this.values.interface.theme;
             if (overrides.color !== undefined) {
@@ -371,6 +405,11 @@ export class Config {
                 this.values.interface.animatedProgressbars = this.values.interface.progressbarStyle === "animated";
                 this.values.interface.colorfulProgressbars = this.values.interface.progressbarStyle === "colorful";
                 this.values.interface.progressbarStyle = undefined;
+            }
+            const legacyLanguage = localStorage.getItem("i18nextLng");
+            if (isAvailableLanguage(legacyLanguage)) {
+                this.values.app.language ??= legacyLanguage;
+                this.clearLegacyLanguage = true;
             }
         } catch (e) {
             console.log(e);
@@ -400,6 +439,11 @@ export class Config {
             (s) => ({ ...s, connection: { ...s.connection, password: obfuscate(s.connection.password) } }));
         const configText = JSON.stringify(values, null, "    ");
         await writeConfigText(configText);
+        // Once saved, switching back to Auto must not restore the old preference.
+        if (this.clearLegacyLanguage) {
+            localStorage.removeItem("i18nextLng");
+            this.clearLegacyLanguage = false;
+        }
     }
 
     getTheme() {
@@ -522,6 +566,7 @@ export class Config {
                 translate("settings.newerInterfaceSettings"));
         }
         const merge = (await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")).default;
+        migrateInterfaceSettings(obj.interface as StoredInterface);
         merge(this.values.interface, obj.interface);
         await this.save();
     }
