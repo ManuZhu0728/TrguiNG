@@ -1,6 +1,6 @@
 # TrguiNG EE 设计与发布约定
 
-TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游兼容构建。第一阶段计划先发布 Web 测试版 `1.5.1-r2-beta1`，验证升级和批量操作后再发布 `1.5.1-r2`。
+TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游兼容构建。第一阶段已发布 [Web 测试版 `1.5.1-r2-beta1`](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1)。后续功能的优先级、实现建议与验收场景见[开发路线图](EE_ROADMAP.md)。
 
 ## 第一阶段范围
 
@@ -13,7 +13,7 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 | 选中数量（[#16](https://github.com/ManuZhu0728/TrguiNG/issues/16)、[#10](https://github.com/ManuZhu0728/TrguiNG/issues/10) 评论） | 分组有 100 个任务，搜索后只剩 3 个。双击全选后，状态栏的数量和体积、确认框及实际操作都对应这 3 个任务。 |
 | 剩余空间（[#11](https://github.com/ManuZhu0728/TrguiNG/issues/11)） | 用 `free-space` 查询默认下载目录，取不到有效值时再读旧字段。两者均无有效值时显示“未知”，真实的零显示 `0 B`。 |
 
-跨站辅种识别和共享数据删除保护留到第二阶段。第一阶段保持现有删除行为，登录表单改造暂缓。
+第一阶段保持现有删除行为。第二阶段优先处理同一 Transmission 实例内的共享数据删除保护，关联任务展示另行评估。登录表单改造暂缓。
 
 ## 版本号
 

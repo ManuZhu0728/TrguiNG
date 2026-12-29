@@ -89,7 +89,7 @@ In `1.5.1-r2-beta1`, `1.5.1` is the upstream release, `r2` is the second EE revi
 
 `1.5.1-r2-beta1` 以原版 `1.5.1` 为基线。旧版 `v1.5.1-ee` 计作第一次发行，`r2` 表示同一基线的第二次修订，`beta1` 表示该修订的首个 WebUI 测试版。实际采用的上游提交见「关于」和发行说明。详见[设计与发布约定](docs/EE_DESIGN.md)。
 
-[Build artifacts / 构建产物](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml)
+[Build artifacts / 构建产物](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml) · [Development roadmap / 开发路线图](docs/EE_ROADMAP.md)
 
 ## Compiling
 
