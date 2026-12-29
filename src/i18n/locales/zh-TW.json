@@ -618,6 +618,7 @@
         "full": "完全重疊",
         "partial": "部分重疊",
         "checking": "正在檢查檔案路徑…",
+        "incomplete": "部分任務缺少檔案資訊，關聯統計可能不完整。",
         "unavailable": "無法確認檔案關聯"
     },
     "remove": {

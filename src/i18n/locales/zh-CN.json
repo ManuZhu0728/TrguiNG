@@ -618,6 +618,7 @@
         "full": "完全重合",
         "partial": "部分重合",
         "checking": "正在检查文件路径…",
+        "incomplete": "部分任务缺少文件信息，关联统计可能不完整。",
         "unavailable": "无法确认文件关联"
     },
     "remove": {
@@ -628,7 +629,7 @@
         "confirmation": "确定要删除以下种子吗？",
         "deleteData": "同时删除数据",
         "delete": "删除",
-        "remove": "删除",
+        "remove": "移除",
         "cancel": "取消",
         "errorRemoving": "删除种子出错"
     },

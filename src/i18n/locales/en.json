@@ -629,6 +629,7 @@
         "full": "Full match",
         "partial": "Partial match",
         "checking": "Checking file paths…",
+        "incomplete": "Some torrents lack file information. Counts may be incomplete.",
         "unavailable": "File sharing could not be determined"
     },
     "remove": {

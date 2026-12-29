@@ -23,39 +23,49 @@ interface TorrentRelation {
     sharedFiles: Map<number, number>,
 }
 
-export type TorrentRelations = Map<number, TorrentRelation>;
+export interface TorrentRelations {
+    byId: Map<number, TorrentRelation>,
+    incomplete: boolean,
+}
 
 export function getTorrentRelations(torrents: TorrentBase[]): TorrentRelations {
     const owners = new Map<string, number[]>();
-    const relations: TorrentRelations = new Map();
+    const byId = new Map<number, TorrentRelation>();
+    let incomplete = false;
 
     for (const torrent of torrents) {
         const files = torrent.files as TorrentFile[] | undefined;
         // No metadata yet means this torrent has no file paths to compare.
         if (files?.length === 0) continue;
-        if (files === undefined || !torrent.downloadDir) return new Map();
+        if (files === undefined || !torrent.downloadDir) {
+            incomplete = true;
+            continue;
+        }
 
         const id = torrent.id as number;
         const directory = (torrent.downloadDir as string).replaceAll("\\", "/").replace(/\/+$/, "");
-        const sharedFiles = new Map<number, number>();
-        relations.set(id, { fileCount: files.length, sharedFiles });
+        const relation = { fileCount: 0, sharedFiles: new Map<number, number>() };
+        byId.set(id, relation);
 
         for (const file of files) {
             const path = directory + "/" + (file.name as string).replaceAll("\\", "/");
             const previous = owners.get(path);
+            // Each torrent is processed in one pass, so a repeat is always the last owner.
+            if (previous?.at(-1) === id) continue;
+            relation.fileCount++;
             if (previous === undefined) {
                 owners.set(path, [id]);
                 continue;
             }
             for (const otherId of previous) {
-                const other = relations.get(otherId)!.sharedFiles;
+                const other = byId.get(otherId)!.sharedFiles;
                 other.set(id, (other.get(id) ?? 0) + 1);
-                sharedFiles.set(otherId, (sharedFiles.get(otherId) ?? 0) + 1);
+                relation.sharedFiles.set(otherId, (relation.sharedFiles.get(otherId) ?? 0) + 1);
             }
             previous.push(id);
         }
     }
-    return relations;
+    return { byId, incomplete };
 }
 
 export function planRemoval(selected: Set<number>, relations: TorrentRelations | undefined) {
@@ -63,7 +73,8 @@ export function planRemoval(selected: Set<number>, relations: TorrentRelations |
     const deleteData: number[] = [];
     let unknown = 0;
     for (const id of selected) {
-        const relation = relations?.get(id);
+        // A missing file list can hide a reference to any selected torrent.
+        const relation = relations?.incomplete ? undefined : relations?.byId.get(id);
         if (relation === undefined) {
             unknown++;
             keepData.push(id);

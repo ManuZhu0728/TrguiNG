@@ -40,6 +40,7 @@ export function RemoveModal(props: RemoveModalProps) {
     const relations = useTorrentRelations(props.opened && guarded);
     const checking = guarded && (relations.isLoading || relations.isFetching);
     const plan = guarded ? planRemoval(serverSelected, relations.isError ? undefined : relations.data) : undefined;
+    const deletesData = mode === "delete" || (plan?.deleteData.length ?? 0) > 0;
 
     useEffect(() => {
         const settings = config.values.interface;
@@ -52,6 +53,10 @@ export function RemoveModal(props: RemoveModalProps) {
     const remove = useRemoveTorrents();
 
     const onDelete = () => {
+        const settings = config.values.interface;
+        if (settings.deleteTorrentData === "remember selection" && !props.preselectDeleteData) {
+            settings.deleteTorrentDataSelection = mode === "delete";
+        }
         const ids = Array.from(serverSelected);
         remove(
             plan ?? { keepData: mode === "keep" ? ids : [], deleteData: mode === "delete" ? ids : [] },
@@ -83,9 +88,7 @@ export function RemoveModal(props: RemoveModalProps) {
                 label={t("remove.deleteData")}
                 checked={mode === "delete"}
                 onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setMode(checked ? "delete" : "keep");
-                    config.values.interface.deleteTorrentDataSelection = checked;
+                    setMode(event.currentTarget.checked ? "delete" : "keep");
                 }}
                 mt="lg"
             />
@@ -94,7 +97,6 @@ export function RemoveModal(props: RemoveModalProps) {
                 checked={guarded}
                 onChange={(event) => {
                     setMode(event.currentTarget.checked ? "unshared" : "keep");
-                    config.values.interface.deleteTorrentDataSelection = false;
                 }}
                 my="sm"
             />
@@ -117,7 +119,7 @@ export function RemoveModal(props: RemoveModalProps) {
                     color="red"
                     data-autofocus
                 >
-                    {mode === "keep" ? t("remove.remove") : t("remove.delete")}
+                    {deletesData ? t("remove.delete") : t("remove.remove")}
                 </Button>
                 <Button onClick={props.close} variant="light">{t("remove.cancel")}</Button>
             </Group>

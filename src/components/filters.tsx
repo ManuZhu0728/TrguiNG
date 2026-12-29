@@ -161,6 +161,7 @@ interface FiltersProps extends WithCurrentFilters {
     selectAll: () => void,
     onShowRelations: (visible: boolean) => void,
     relationsError: boolean,
+    relationsIncomplete?: boolean,
 }
 
 interface CommonFilterRowProps extends WithCurrentFilters {
@@ -484,7 +485,7 @@ function statCount(torrents: Torrent[]) {
 }
 
 export const Filters = React.memo(function Filters({
-    torrents, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError,
+    torrents, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError, relationsIncomplete,
 }: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
@@ -574,6 +575,7 @@ export const Filters = React.memo(function Filters({
     const showRelations = sections[sectionsMap.CrossSeed].visible;
     useEffect(() => {
         onShowRelations(showRelations);
+        return () => onShowRelations(false);
     }, [onShowRelations, showRelations]);
     const [statusFiltersVisibility, setStatusFiltersVisibility] = useState(config.values.interface.statusFiltersVisibility);
     const [compactDirectories, setCompactDirectories] = useState(config.values.interface.compactDirectories);
@@ -735,6 +737,7 @@ export const Filters = React.memo(function Filters({
                     label={t("filters.sections.CrossSeed")}
                     labelPosition="center"
                 />
+                {relationsIncomplete && <Box px="xs" c="orange">{t("relations.incomplete")}</Box>}
                 {relationsError
                     ? <Box px="xs">{t("relations.unavailable")}</Box>
                     : relationFilters.map((f) => <FilterRow

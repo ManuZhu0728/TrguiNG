@@ -33,7 +33,7 @@ export function RelatedTorrentsModal(props: {
     const { t } = useTranslation();
     const { torrents } = useServerTorrentData();
     const current = torrents.find((torrent) => torrent.id === props.torrentId);
-    const relation = props.relations?.get(props.torrentId);
+    const relation = props.relations?.byId.get(props.torrentId);
 
     function content() {
         if (props.checking) return t("relations.checking");
@@ -52,7 +52,7 @@ export function RelatedTorrentsModal(props: {
             <Table.Tbody>
                 {related.map((torrent) => {
                     const count = relation.sharedFiles.get(torrent.id);
-                    const full = count === relation.fileCount && count === props.relations?.get(torrent.id)?.fileCount;
+                    const full = count === relation.fileCount && count === props.relations?.byId.get(torrent.id)?.fileCount;
                     return <Table.Tr key={torrent.id}>
                         <Table.Td>
                             <Anchor
@@ -82,6 +82,7 @@ export function RelatedTorrentsModal(props: {
         <div style={{ overflowWrap: "anywhere" }}>
             <Text fw={500}>{current?.name}</Text>
             <Text c="dimmed" size="sm" mb="sm">{current?.cachedMainTracker}</Text>
+            {props.relations?.incomplete && <Text c="orange" size="sm">{t("relations.incomplete")}</Text>}
             {content()}
         </div>
     </HkModal>;

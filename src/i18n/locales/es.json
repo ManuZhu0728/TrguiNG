@@ -640,6 +640,7 @@
         "full": "Coincidencia total",
         "partial": "Coincidencia parcial",
         "checking": "Comprobando rutas de archivos…",
+        "incomplete": "Falta información de archivos en algunos torrents. El recuento puede estar incompleto.",
         "unavailable": "No se pudo determinar si se comparten archivos"
     },
     "remove": {

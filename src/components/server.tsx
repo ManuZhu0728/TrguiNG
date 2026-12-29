@@ -165,13 +165,14 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     const config = useContext(ConfigContext);
     const [showRelationFilters, setShowRelationFilters] = useState(false);
     const [relationId, showRelations] = useState<number>();
-    const showCounts = config.getTableColumnVisibility("torrents").relatedCount || showRelationFilters;
+    const showCounts = (config.getTableColumnVisibility("torrents").relatedCount ?? true)
+        || showRelationFilters || currentFilters.some((filter) => filter.id.startsWith("relation-"));
     const { data: relations, isError: relationsError, isLoading: checking } = useTorrentRelations(
         list !== undefined && (showCounts || relationId !== undefined), list);
     const torrents = useMemo(() => {
         if (!showCounts || relations === undefined) return list;
         return list?.map((torrent) => {
-            const relation = relations.get(torrent.id);
+            const relation = relations.byId.get(torrent.id);
             return relation === undefined ? torrent : { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
         });
     }, [list, relations, showCounts]);
@@ -308,6 +309,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                             selectAll={selectAllFiltered}
                             onShowRelations={setShowRelationFilters}
                             relationsError={relationsError}
+                            relationsIncomplete={relations?.incomplete}
                         />
                     </div>
                     : undefined}
