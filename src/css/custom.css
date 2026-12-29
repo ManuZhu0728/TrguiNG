@@ -131,6 +131,12 @@ svg:not(:root) {
     cursor: pointer;
 }
 
+@media (hover: hover) {
+    :not(:hover) > .directory-copy:not(:focus-visible) {
+        opacity: 0;
+    }
+}
+
 .selected {
     background-color: rgb(50, 80, 170);
     color: white;

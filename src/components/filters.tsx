@@ -23,11 +23,13 @@ import * as Icon from "react-bootstrap-icons";
 import * as StatusIcons from "./statusicons";
 import type { FilterSectionName, SectionsVisibility, StatusFilterName } from "../config";
 import { ConfigContext, ServerConfigContext } from "../config";
-import { Box, Divider, Flex, Menu } from "@mantine/core";
+import { ActionIcon, Box, Divider, Flex, Menu } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { bytesToHumanReadableStr, eventHasModKey } from "trutil";
 import { useContextMenu } from "./contextmenu";
 import { MemoSectionsContextMenu, getSectionsMap } from "./sectionscontextmenu";
 import { useTranslation } from "react-i18next";
+const { copyToClipboard } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 export interface TorrentFilter {
     id: string,
@@ -248,6 +250,7 @@ interface DirFilterRowProps extends CommonFilterRowProps {
 }
 
 function DirFilterRow(props: DirFilterRowProps) {
+    const { t } = useTranslation();
     const config = useContext(ConfigContext);
     const filter = useCallback((t: Torrent) => {
         let path = t.downloadDir as string;
@@ -325,6 +328,22 @@ function DirFilterRow(props: DirFilterRowProps) {
                 <div style={{ flexGrow: 1 }}></div>
                 <div style={{ flexShrink: 0 }}>{size}</div>
             </>}
+            <ActionIcon
+                className="directory-copy"
+                variant="transparent"
+                c="inherit"
+                size="xs"
+                ml="auto"
+                title={t("filters.copyPath")}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    copyToClipboard(props.dir.path);
+                    notifications.show({ message: t("torrents.notifications.copied"), color: "green" });
+                }}
+                onDoubleClick={(event) => { event.stopPropagation(); }}
+            >
+                <Icon.Copy />
+            </ActionIcon>
         </Flex>
     );
 }

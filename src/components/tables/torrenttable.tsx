@@ -23,7 +23,7 @@ import { useServerTorrentData, useServerRpcVersion, useServerSelectedTorrents } 
 import type { TorrentAllFieldsType, TorrentFieldsType } from "rpc/transmission";
 import { PriorityColors, PriorityStrings, Status, StatusStrings, TorrentMinimumFields } from "rpc/transmission";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
-import { bytesToHumanReadableStr, fileSystemSafeName, modKeyString, pathMapFromServer, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "trutil";
+import { bytesToHumanReadableStr, ensurePathDelimiter, fileSystemSafeName, modKeyString, pathMapFromServer, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "trutil";
 import { ProgressBar } from "../progressbar";
 import type { AccessorFn, CellContext } from "@tanstack/table-core";
 import type { TableSelectReducer } from "./common";
@@ -590,19 +590,21 @@ function TorrentContextMenu(props: {
         );
     }, [mutate, serverSelected]);
 
-    const copyMagnetLinks = useCallback(() => {
-        if (serverSelected.size === 0) return;
+    const copySelected = useCallback((field: "magnetLink" | "name" | "downloadDir" | "fullPath") => {
+        const values = new Set<string>();
+        for (const torrent of serverData.torrents) {
+            if (!serverSelected.has(torrent.id)) continue;
+            values.add(field === "fullPath"
+                ? ensurePathDelimiter(torrent.downloadDir) + torrent.name
+                : torrent[field]);
+        }
+        if (values.size === 0) return;
 
-        const links = serverData.torrents
-            .filter((t) => serverSelected.has(t.id))
-            .map((t) => t.magnetLink);
-
-        copyToClipboard(links.join("\n"));
-
+        copyToClipboard(Array.from(values).join("\n"));
         notifications.show({
-            message: serverSelected.size > 1
-                ? t("torrents.notifications.magnetCopiedMulti")
-                : t("torrents.notifications.magnetCopiedSingle"),
+            message: field === "magnetLink"
+                ? t(values.size > 1 ? "torrents.notifications.magnetCopiedMulti" : "torrents.notifications.magnetCopiedSingle")
+                : t("torrents.notifications.copied"),
             color: "green",
         });
     }, [serverData.torrents, serverSelected, t]);
@@ -610,11 +612,13 @@ function TorrentContextMenu(props: {
     const hk = useHotkeysContext();
 
     useEffect(() => {
-        hk.handlers.copyToClipboard = copyMagnetLinks;
+        hk.handlers.copyToClipboard = () => {
+            copySelected("magnetLink");
+        };
         return () => {
             hk.handlers.copyToClipboard = () => { };
         };
-    }, [copyMagnetLinks, hk]);
+    }, [copySelected, hk]);
 
     const theme = useMantineTheme();
 
@@ -675,14 +679,44 @@ function TorrentContextMenu(props: {
                 >
                     {t("torrents.menu.reannounce")}
                 </Menu.Item>
-                <Menu.Item
-                    onClick={copyMagnetLinks}
-                    leftSection={<Icon.MagnetFill size="1.1rem" />}
-                    disabled={serverSelected.size === 0}
-                    rightSection={<Kbd>{`${modKeyString()} C`}</Kbd>}
-                >
-                    {serverSelected.size > 1 ? t("torrents.menu.copyMagnetMulti") : t("torrents.menu.copyMagnetSingle")}
-                </Menu.Item>
+                <Menu.Sub openDelay={120} closeDelay={150}>
+                    <Menu.Sub.Target>
+                        <Menu.Sub.Item
+                            leftSection={<Icon.Copy size="1.1rem" />}
+                            rightSection={<Icon.ChevronRight size="0.8rem" />}
+                            disabled={serverSelected.size === 0}
+                        >
+                            {t("native.copy")}
+                        </Menu.Sub.Item>
+                    </Menu.Sub.Target>
+                    <Menu.Sub.Dropdown>
+                        <Menu.Item
+                            onClick={() => { copySelected("magnetLink"); }}
+                            leftSection={<Icon.MagnetFill size="1.1rem" />}
+                            rightSection={<Kbd>{`${modKeyString()} C`}</Kbd>}
+                        >
+                            {t("torrents.menu.magnetLink")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("name"); }}
+                            leftSection={<Icon.FileEarmarkText size="1.1rem" />}
+                        >
+                            {t("torrents.columns.name")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("downloadDir"); }}
+                            leftSection={<Icon.Folder size="1.1rem" />}
+                        >
+                            {t("torrents.menu.downloadDir")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("fullPath"); }}
+                            leftSection={<Icon.FolderSymlink size="1.1rem" />}
+                        >
+                            {t("torrents.menu.fullPath")}
+                        </Menu.Item>
+                    </Menu.Sub.Dropdown>
+                </Menu.Sub>
                 <Menu.Sub openDelay={120} closeDelay={150}>
                     <Menu.Sub.Target>
                         <Menu.Sub.Item
