@@ -166,6 +166,7 @@ interface Settings {
         compactDirectories: boolean,
         recursiveDirectories: boolean,
         showSizesInFilters: boolean,
+        selectFilterGroupOnDbClk: boolean,
         statusBarSections: SectionsVisibility<StatusbarSectionName>,
         statusBarGlobalSpeeds: boolean,
         showFiltersPanel: boolean,
@@ -297,6 +298,7 @@ const DefaultSettings: Settings = {
         compactDirectories: false,
         recursiveDirectories: true,
         showSizesInFilters: true,
+        selectFilterGroupOnDbClk: false,
         statusBarSections: StatusbarSections.map((section) => ({
             section,
             visible: true,

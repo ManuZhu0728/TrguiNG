@@ -45,7 +45,7 @@
         "connection": "{{version}} at {{hostname}}",
         "free": "Free: {{size}}",
         "total": "Total: {{size}}",
-        "selected": "Selected: {{size}}, done {{done}}, left {{left}}",
+        "selected": "Selected: {{count}}, total {{size}}, done {{done}}, left {{left}}",
         "sections": {
             "Connection": "Connection",
             "Download speed ": "Download speed",
@@ -82,7 +82,8 @@
         "statusFiltersSubmenu": "Status filters",
         "compactDirectories": "Compact Directories",
         "recursiveDirectories": "Recursive Directories",
-        "showSizes": "Show sizes"
+        "showSizes": "Show sizes",
+        "selectAllOnDoubleClick": "Select all filtered torrents on double-click"
     },
     "tables": {
         "rename": "Rename (F2)",

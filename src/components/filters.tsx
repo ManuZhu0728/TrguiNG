@@ -127,17 +127,22 @@ interface WithCurrentFilters {
 
 interface FiltersProps extends WithCurrentFilters {
     torrents: Torrent[],
+    selectAll: () => void,
 }
 
-interface FilterRowProps extends WithCurrentFilters {
+interface CommonFilterRowProps extends WithCurrentFilters {
     id: string,
+    showSizes: boolean,
+    onDoubleClick?: React.MouseEventHandler,
+}
+
+interface FilterRowProps extends CommonFilterRowProps {
     filter: NamedFilter,
     label?: string,
     stats: {
         count: number,
         size: number,
     },
-    showSizes: boolean,
 }
 
 function focusNextFilter(element: HTMLElement, next: boolean) {
@@ -198,6 +203,7 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
                 filter: { id: props.id, filter: props.filter.filter },
             });
         }}
+        onDoubleClick={props.onDoubleClick}
         onKeyDown={filterOnKeyDown}
     >
         <div className="icon-container"><props.filter.icon /></div>
@@ -236,11 +242,9 @@ const TrackerFilterRow = React.memo(function TrackerFilterRow(props: Omit<Filter
     />;
 });
 
-interface DirFilterRowProps extends FiltersProps {
-    id: string,
+interface DirFilterRowProps extends CommonFilterRowProps {
     dir: Directory,
     expandedReducer: ({ verb, value }: { verb: "add" | "remove", value: string }) => void,
-    showSizes: boolean,
 }
 
 function DirFilterRow(props: DirFilterRowProps) {
@@ -305,9 +309,10 @@ function DirFilterRow(props: DirFilterRowProps) {
                     filter: { id: props.id, filter },
                 });
             }}
+            onDoubleClick={props.onDoubleClick}
             onKeyDown={onKeyDown}
         >
-            <div className="icon-container">
+            <div className="icon-container" onDoubleClick={expandable ? (e) => { e.stopPropagation(); } : undefined}>
                 {expandable
                     ? props.dir.expanded
                         ? <Icon.DashSquare size="1.1rem" onClick={onCollapse} style={{ cursor: "pointer" }} />
@@ -423,7 +428,7 @@ function statCount(torrents: Torrent[]) {
     return { count, size };
 }
 
-export const Filters = React.memo(function Filters({ torrents, currentFilters, setCurrentFilters }: FiltersProps) {
+export const Filters = React.memo(function Filters({ torrents, currentFilters, setCurrentFilters, selectAll }: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
     const [renderKey, forceRender] = useReducer((oldVal: number) => oldVal + 1, 0);
@@ -505,6 +510,7 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
     const [compactDirectories, setCompactDirectories] = useState(config.values.interface.compactDirectories);
     const [recursiveDirectories, setRecursiveDirectories] = useState(config.values.interface.recursiveDirectories);
     const [showSizes, setShowSizes] = useState(config.values.interface.showSizesInFilters);
+    const [selectOnDoubleClick, setSelectOnDoubleClick] = useState(config.values.interface.selectFilterGroupOnDbClk);
 
     useEffect(() => {
         config.values.interface.filterSections = sections;
@@ -512,8 +518,9 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
         config.values.interface.compactDirectories = compactDirectories;
         config.values.interface.recursiveDirectories = recursiveDirectories;
         config.values.interface.showSizesInFilters = showSizes;
+        config.values.interface.selectFilterGroupOnDbClk = selectOnDoubleClick;
         setSectionsMap(getSectionsMap(sections));
-    }, [config, sections, statusFiltersVisibility, compactDirectories, recursiveDirectories, showSizes]);
+    }, [config, sections, statusFiltersVisibility, compactDirectories, recursiveDirectories, showSizes, selectOnDoubleClick]);
 
     const [info, setInfo, handler] = useContextMenu();
 
@@ -547,6 +554,17 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
         setShowSizes(!showSizes);
         forceRender();
     }, [showSizes, forceRender]);
+
+    const onFilterDoubleClick = useCallback((event: React.MouseEvent) => {
+        if (!eventHasModKey(event)) selectAll();
+    }, [selectAll]);
+
+    const rowProps = {
+        currentFilters,
+        setCurrentFilters,
+        showSizes,
+        onDoubleClick: selectOnDoubleClick ? onFilterDoubleClick : undefined,
+    };
 
     return (
         <Flex
@@ -613,6 +631,15 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                 >
                     {t("filters.showSizes")}
                 </Menu.Item>
+                <Menu.Item
+                    leftSection={selectOnDoubleClick ? <Icon.Check size="1rem" /> : <Box miw="1rem" />}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectOnDoubleClick(!selectOnDoubleClick);
+                    }}
+                >
+                    {t("filters.selectAllOnDoubleClick")}
+                </Menu.Item>
             </MemoSectionsContextMenu>
             {sections[sectionsMap.Status].visible && <div style={{ order: sectionsMap.Status }}>
                 <Divider mx="sm" label={t("filters.sections.Status")} labelPosition="center" />
@@ -624,9 +651,7 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                         filter={f}
                         label={statusLabel(f.name)}
                         stats={statCount(torrents.filter(f.filter))}
-                        currentFilters={currentFilters}
-                        setCurrentFilters={setCurrentFilters}
-                        showSizes={showSizes}
+                        {...rowProps}
                     />)}
             </div>}
             {sections[sectionsMap.Directories].visible && <div style={{ order: sectionsMap.Directories }}>
@@ -642,8 +667,7 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                         id={`dir-${d.path}`}
                         dir={d}
                         expandedReducer={expandedReducer}
-                        {...{ torrents, currentFilters, setCurrentFilters }}
-                        showSizes={showSizes}
+                        {...rowProps}
                     />)}
             </div>}
             {sections[sectionsMap.Labels].visible && <div style={{ order: sectionsMap.Labels }}>
@@ -658,18 +682,14 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                     filter={noLabelsFilter}
                     label={t("filters.noLabels")}
                     stats={statCount(torrents.filter(noLabelsFilter.filter))}
-                    currentFilters={currentFilters}
-                    setCurrentFilters={setCurrentFilters}
-                    showSizes={showSizes}
+                    {...rowProps}
                 />
                 {Object.keys(labels).sort().map((label) =>
                     <LabelFilterRow
                         key={`labels-${label}`}
                         label={label}
                         stats={labels[label]}
-                        currentFilters={currentFilters}
-                        setCurrentFilters={setCurrentFilters}
-                        showSizes={showSizes}
+                        {...rowProps}
                     />)}
             </div>}
             {sections[sectionsMap.Trackers].visible && <div style={{ order: sectionsMap.Trackers }}>
@@ -684,9 +704,7 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                         key={`trackers-${tracker}-${renderKey}`}
                         tracker={tracker}
                         stats={trackers[tracker]}
-                        currentFilters={currentFilters}
-                        setCurrentFilters={setCurrentFilters}
-                        showSizes={showSizes}
+                        {...rowProps}
                     />)}
             </div>}
             {sections[sectionsMap.Errors].visible && <div style={{ order: sectionsMap.Errors }}>
@@ -703,9 +721,7 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                         label={error}
                         filter={{ name: error, filter: (torrent: Torrent) => torrent.cachedError === error, icon: StatusIcons.Error }}
                         stats={errors[error]}
-                        currentFilters={currentFilters}
-                        setCurrentFilters={setCurrentFilters}
-                        showSizes={showSizes}
+                        {...rowProps}
                     />)}
             </div>}
 

@@ -155,24 +155,22 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
 
     const { selectedTorrents, selectedReducer, selectAll } = useSelected();
 
-    const [filteredTorrents, setFilteredTorrents] = useState<Torrent[]>([]);
+    const filteredTorrents = useMemo(() => torrents?.filter((t) => {
+        return currentFilters.every((f) => f.filter(t)) && searchFilter(t);
+    }) ?? [], [torrents, currentFilters, searchFilter]);
+
     useEffect(() => {
         if ((torrents?.findIndex((t) => t.id === currentTorrent) ?? -1) === -1) setCurrentTorrentInt(undefined);
 
-        const filtered = torrents?.filter((t) => {
-            return currentFilters.find((f) => !f.filter(t)) === undefined;
-        }).filter(searchFilter) ?? [];
-
-        const ids: string[] = filtered.map((t) => t.id);
-
+        const ids: string[] = filteredTorrents.map((t) => t.id);
         selectedReducer({ verb: "filter", ids });
-        setFilteredTorrents(filtered);
-    }, [torrents, currentFilters, searchFilter, currentTorrent, selectedReducer]);
+    }, [torrents, filteredTorrents, currentTorrent, selectedReducer]);
 
-    selectAll.current = useCallback(() => {
-        const ids = filteredTorrents.map((t) => t.id) ?? [];
+    const selectAllFiltered = useCallback(() => {
+        const ids = filteredTorrents.map((t) => t.id);
         selectedReducer({ verb: "set", ids });
     }, [filteredTorrents, selectedReducer]);
+    selectAll.current = selectAllFiltered;
 
     const [scrollToRow, setScrollToRow] = useState<{ id: string }>();
 
@@ -252,6 +250,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                             torrents={torrents ?? []}
                             currentFilters={currentFilters}
                             setCurrentFilters={setCurrentFilters}
+                            selectAll={selectAllFiltered}
                         />
                     </div>
                     : undefined}

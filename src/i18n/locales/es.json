@@ -45,7 +45,7 @@
         "connection": "{{version}} en {{hostname}}",
         "free": "Libre: {{size}}",
         "total": "Total: {{size}}",
-        "selected": "Selección: {{size}}, completado {{done}}, restante {{left}}",
+        "selected": "Selección: {{count}}, total {{size}}, completado {{done}}, restante {{left}}",
         "sections": {
             "Connection": "Conexión",
             "Download speed ": "Velocidad de descarga",
@@ -82,7 +82,8 @@
         "statusFiltersSubmenu": "Filtros de estado",
         "compactDirectories": "Compactar directorios",
         "recursiveDirectories": "Directorios recursivos",
-        "showSizes": "Mostrar tamaños"
+        "showSizes": "Mostrar tamaños",
+        "selectAllOnDoubleClick": "Seleccionar todos los torrents filtrados con doble clic"
     },
     "tables": {
         "rename": "Renombrar (F2)",

@@ -45,7 +45,7 @@
         "connection": "{{version}} @ {{hostname}}",
         "free": "剩余空间: {{size}}",
         "total": "总计: {{size}}",
-        "selected": "已选: {{size}},完成 {{done}},剩余 {{left}}",
+        "selected": "已选 {{count}} 个，共 {{size}}，已完成 {{done}}，剩余 {{left}}",
         "sections": {
             "Connection": "连接",
             "Download speed ": "下载速度",
@@ -82,7 +82,8 @@
         "statusFiltersSubmenu": "状态筛选",
         "compactDirectories": "紧凑目录",
         "recursiveDirectories": "递归目录",
-        "showSizes": "显示分组体积"
+        "showSizes": "显示分组体积",
+        "selectAllOnDoubleClick": "双击分组全选筛选结果"
     },
     "tables": {
         "rename": "重命名 (F2)",

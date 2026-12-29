@@ -45,7 +45,7 @@
         "connection": "{{version}} на {{hostname}}",
         "free": "Своб: {{size}}",
         "total": "Всего: {{size}}",
-        "selected": "Выбрано: {{size}}, готово {{done}}, осталось {{left}}",
+        "selected": "Выбрано: {{count}}, размер {{size}}, готово {{done}}, осталось {{left}}",
         "sections": {
             "Connection": "Соединение",
             "Download speed ": "Скорость загрузки",
@@ -82,7 +82,8 @@
         "statusFiltersSubmenu": "Фильтры по состоянию",
         "compactDirectories": "Компактный вид папок",
         "recursiveDirectories": "Рекурсивный вид папок",
-        "showSizes": "Показывать размер группы"
+        "showSizes": "Показывать размер группы",
+        "selectAllOnDoubleClick": "Выбирать все отфильтрованные торренты двойным щелчком"
     },
     "tables": {
         "rename": "Переименовать (F2)",

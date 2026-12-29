@@ -63,14 +63,15 @@ export function Statusbar({ session, torrents, filteredTorrents, selectedTorrent
         free: session?.["download-dir-free-space"] as number ?? 0,
     }), [session]);
 
-    const [sizeSelected, sizeDone, sizeLeft] = useMemo(() => {
+    const [countSelected, sizeSelected, sizeDone, sizeLeft] = useMemo(() => {
         const selected = filteredTorrents.filter((t) => selectedTorrents.has(t.id));
 
         return [
+            selected.length,
             bytesToHumanReadableStr(selected.reduce((p, t) => p + (t.sizeWhenDone as number), 0)),
             bytesToHumanReadableStr(selected.reduce((p, t) => p + (t.haveValid as number), 0)),
             bytesToHumanReadableStr(selected.reduce((p, t) => p + Math.max(t.sizeWhenDone - t.haveValid, 0), 0)),
-        ];
+        ] as const;
     }, [filteredTorrents, selectedTorrents]);
 
     const [showGlobalSpeeds, setShowGlobalSpeeds] = useState(config.values.interface.statusBarGlobalSpeeds);
@@ -167,7 +168,7 @@ export function Statusbar({ session, torrents, filteredTorrents, selectedTorrent
                 </div>}
             {sections[sectionsMap.Selected].visible
                 && <div style={{ flex: "1 1 23%", order: sectionsMap.Selected }}>
-                    {t("statusbar.selected", { size: sizeSelected, done: sizeDone, left: sizeLeft })}
+                    {t("statusbar.selected", { count: countSelected, size: sizeSelected, done: sizeDone, left: sizeLeft })}
                 </div>}
             {(!TAURI || showMisc)
                 && <div style={{ flexShrink: 0, display: "flex", order: 100 }}>

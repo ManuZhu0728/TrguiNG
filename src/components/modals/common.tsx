@@ -99,7 +99,7 @@ export function TorrentsNames() {
     const serverSelected = useServerSelectedTorrents();
 
     const allNames = useMemo<string[]>(() => {
-        if (serverData.current == null || serverSelected.size === 0) {
+        if (serverSelected.size === 0) {
             return [t("modals.common.noTorrentSelected")];
         }
         return serverData.torrents.filter(
