@@ -78,7 +78,7 @@
 
 将[任务右键菜单](../src/components/tables/torrenttable.tsx)的复制操作收进一个子菜单。保留 `Ctrl+C` 复制磁力链接，新增名称、保存目录、完整路径。多选时每行一项，相同值去重。完整路径由服务端保存目录和任务名称拼接。[目录树](../src/components/filters.tsx)在悬停时显示复制路径按钮。复制 Hash 可等后续需求明确再加。
 
-**验收** 选中三个任务，其中两个在同一目录。复制保存目录得到两行，复制不同的完整路径得到三行。单击目录复制按钮不改变筛选。参考[旧版复制逻辑](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/tables/torrenttable.tsx#L540-L575)和[上游 #333](https://github.com/openscopeproject/TrguiNG/issues/333)。
+**验收** 选中三个任务，其中两个在同一目录。复制保存目录得到两行，复制不同的完整路径得到三行。目录树和右键菜单复制同一目录时结果一致，根目录保留末尾的斜杠。单击目录复制按钮不改变筛选。参考[旧版复制逻辑](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/tables/torrenttable.tsx#L540-L575)和[上游 #333](https://github.com/openscopeproject/TrguiNG/issues/333)。
 
 ### 3. 暂停状态细分
 
@@ -120,7 +120,7 @@
 
 [Tracker 分布](../src/components/filters.tsx)按当前搜索和其他侧栏条件统计。点击站点进一步筛选，切换站点时保留其他条件，点击分组标题旁的 × 清除站点条件。每个任务只归入一个主 Tracker，速度为这些任务的 `rateUpload` 总和，无法据此判断流量来自哪个 Tracker 的用户。参考[旧版统计](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/server.tsx#L235-L247)。
 
-**验收** 两个同站任务分别上传 2 和 3 KB/s，统计为 5 KB/s。多 Tracker 不重复计数，切换搜索条件后速度和数量跟随更新。即使当前站点没有匹配项，也能清除站点条件。
+**验收** 两个同站任务分别上传 2 和 3 KB/s，统计为 5 KB/s。多 Tracker 不重复计数，切换搜索条件后速度和数量跟随更新。窄侧栏同时显示体积时，零上传的站点省略速度行。即使当前站点没有匹配项，也能清除站点条件。
 
 ### 10. 批量替换 Tracker 域名
 

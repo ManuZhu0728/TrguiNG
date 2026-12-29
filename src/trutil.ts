@@ -82,6 +82,10 @@ export function timestampToDateString(value: number, config: Config): string {
     }
 }
 
+export function directoryForClipboard(path: string): string {
+    return path === "/" || /^[a-z]:\/$/i.test(path) ? path : path.replace(/\/+$/, "");
+}
+
 export function ensurePathDelimiter(path: string): string {
     if (path.length === 0) return "";
     let delimiter = "/";

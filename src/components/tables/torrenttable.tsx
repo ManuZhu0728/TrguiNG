@@ -23,7 +23,7 @@ import { useServerTorrentData, useServerRpcVersion, useServerSelectedTorrents } 
 import type { TorrentAllFieldsType, TorrentFieldsType } from "rpc/transmission";
 import { PriorityColors, PriorityStrings, Status, StatusStrings, TorrentMinimumFields } from "rpc/transmission";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
-import { bytesToHumanReadableStr, ensurePathDelimiter, fileSystemSafeName, modKeyString, pathMapFromServer, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "trutil";
+import { bytesToHumanReadableStr, directoryForClipboard, ensurePathDelimiter, fileSystemSafeName, modKeyString, pathMapFromServer, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "trutil";
 import { ProgressBar } from "../progressbar";
 import type { AccessorFn, CellContext } from "@tanstack/table-core";
 import type { TableSelectReducer } from "./common";
@@ -621,7 +621,7 @@ function TorrentContextMenu(props: {
             if (!serverSelected.has(torrent.id)) continue;
             values.add(field === "fullPath"
                 ? ensurePathDelimiter(torrent.downloadDir) + torrent.name
-                : torrent[field]);
+                : field === "downloadDir" ? directoryForClipboard(torrent.downloadDir) : torrent[field]);
         }
         if (values.size === 0) return;
 

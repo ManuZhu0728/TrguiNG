@@ -25,7 +25,7 @@ import type { FilterSectionName, SectionsVisibility, StatusFilterName } from "..
 import { ConfigContext, ServerConfigContext } from "../config";
 import { ActionIcon, Box, Divider, Flex, Menu } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { byteRateToHumanReadableStr, bytesToHumanReadableStr, eventHasModKey } from "trutil";
+import { byteRateToHumanReadableStr, bytesToHumanReadableStr, directoryForClipboard, eventHasModKey } from "trutil";
 import { useContextMenu } from "./contextmenu";
 import { MemoSectionsContextMenu, getSectionsMap } from "./sectionscontextmenu";
 import { useTranslation } from "react-i18next";
@@ -249,7 +249,9 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
         </div>
         <div style={{ flexShrink: 0 }}>{`(${props.stats.count})`}</div>
         {(props.showSizes || props.stats.rateUpload !== undefined) && <div className="filter-stats">
-            {props.stats.rateUpload !== undefined && <span>{`↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`}</span>}
+            {props.stats.rateUpload !== undefined && <span data-idle={props.stats.rateUpload === 0 || undefined}>
+                {`↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`}
+            </span>}
             {props.showSizes && <span>{`[${bytesToHumanReadableStr(props.stats.size, 1)}]`}</span>}
         </div>}
     </Flex>;
@@ -341,6 +343,7 @@ function DirFilterRow(props: DirFilterRowProps) {
             align="center"
             gap="sm"
             tabIndex={-1}
+            pr="xs"
             style={{ paddingLeft: `${props.dir.level * 1.4 + 0.25}em`, cursor: "default" }}
             className={props.currentFilters.find((f) => f.id === props.id) !== undefined ? "selected" : ""}
             onClick={(event) => {
@@ -361,10 +364,6 @@ function DirFilterRow(props: DirFilterRowProps) {
             </div>
             <div style={{ flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{props.dir.name}</div>
             <div style={{ flexShrink: 0 }}>{count}</div>
-            {props.showSizes && <>
-                <div style={{ flexGrow: 1 }}></div>
-                <div style={{ flexShrink: 0 }}>{size}</div>
-            </>}
             <ActionIcon
                 className="directory-copy"
                 variant="transparent"
@@ -374,13 +373,14 @@ function DirFilterRow(props: DirFilterRowProps) {
                 title={t("filters.copyPath")}
                 onClick={(event) => {
                     event.stopPropagation();
-                    copyToClipboard(props.dir.path);
+                    copyToClipboard(directoryForClipboard(props.dir.path));
                     notifications.show({ message: t("torrents.notifications.copied"), color: "green" });
                 }}
                 onDoubleClick={(event) => { event.stopPropagation(); }}
             >
                 <Icon.Copy />
             </ActionIcon>
+            {props.showSizes && <div style={{ flexShrink: 0 }}>{size}</div>}
         </Flex>
     );
 }
