@@ -660,6 +660,7 @@
         "remoteInterfaceFor": "Interfaz remota para",
         "torrentDaemon": "(daemon de torrents)",
         "version": "Versión",
+        "upstream": "Versión original",
         "frontend": "Frontend",
         "buildDate": "Fecha de compilación",
         "sourceCode": "Código fuente",

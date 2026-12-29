@@ -671,6 +671,7 @@
         "remoteInterfaceFor": "Удаленный интерфейс для",
         "torrentDaemon": "демона торрента",
         "version": "Версия",
+        "upstream": "Исходная версия",
         "frontend": "Фронтенд",
         "buildDate": "Дата сборки",
         "sourceCode": "Исходный код",

@@ -31,6 +31,8 @@ const { TAURI } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 interface AppVersion {
     readonly gitVersion: string,
+    readonly upstreamVersion: string,
+    readonly upstreamCommit: string,
     readonly backendVersion: string,
     readonly buildDate: number,
 }
@@ -55,7 +57,7 @@ export function VersionModal({ opened, close }: ModalState) {
             centered
             p="lg"
             styles={{ header: { padding: "1em", alignItems: "start" } }}
-            title={<Text size="2em" fw="bold">TrguiNG</Text>}
+            title={<Text size="2em" fw="bold">TrguiNG EE</Text>}
         >
             <Text>
                 {t("version.remoteInterfaceFor")}
@@ -70,6 +72,16 @@ export function VersionModal({ opened, close }: ModalState) {
                 <Grid>
                     <Grid.Col span={4}>{t("version.version")}</Grid.Col>
                     <Grid.Col span={8}>{appVersion.gitVersion}</Grid.Col>
+                    <Grid.Col span={4}>{t("version.upstream")}</Grid.Col>
+                    <Grid.Col span={8}>
+                        <Anchor
+                            href={`https://github.com/openscopeproject/TrguiNG/commit/${appVersion.upstreamCommit}`}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            {`${appVersion.upstreamVersion} · ${appVersion.upstreamCommit.slice(0, 7)}`}
+                        </Anchor>
+                    </Grid.Col>
                     <Grid.Col span={4}>{t("version.frontend")}</Grid.Col>
                     <Grid.Col span={8}>
                         {frontend === undefined
@@ -85,7 +97,7 @@ export function VersionModal({ opened, close }: ModalState) {
                     <Grid.Col span={4}>{t("version.sourceCode")}</Grid.Col>
                     <Grid.Col span={8}>
                         <Box component="span" mr="sm"><Github /></Box>
-                        <Anchor href="https://github.com/openscopeproject/trguing/" target="_blank" rel="noreferrer">github</Anchor>
+                        <Anchor href="https://github.com/ManuZhu0728/TrguiNG/" target="_blank" rel="noreferrer">TrguiNG EE</Anchor>
                     </Grid.Col>
                     <Grid.Col mt="xl">{TAURI && <Anchor href="https://db-ip.com" target="_blank" rel="noreferrer">{t("version.ipGeolocation")}</Anchor>}</Grid.Col>
                 </Grid>

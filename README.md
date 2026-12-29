@@ -1,9 +1,13 @@
-# TrguiNG
+# TrguiNG EE
 **Remote GUI for Transmission torrent daemon**
 
-![GitHub release](https://img.shields.io/github/v/release/OpenScopeProject/TrguiNG)
-![Downloads](https://img.shields.io/github/downloads/OpenScopeProject/TrguiNG/total)
-![Lint status](https://img.shields.io/github/actions/workflow/status/OpenScopeProject/TrguiNG/lint.yml?label=Lint&event=push)
+EE is an unofficial fork of [TrguiNG](https://github.com/openscopeproject/TrguiNG) for NAS and private tracker users.
+
+EE 是面向 NAS 和 PT 用户的非官方增强版。支持繁体中文、Web 字号调整和全高侧栏布局。右键点击侧栏可开启“双击分组全选筛选结果”，状态栏显示已选数量和体积。详见[设计与发布约定](docs/EE_DESIGN.md)。
+
+![GitHub release](https://img.shields.io/github/v/release/ManuZhu0728/TrguiNG)
+![Downloads](https://img.shields.io/github/downloads/ManuZhu0728/TrguiNG/total)
+![Lint status](https://img.shields.io/github/actions/workflow/status/ManuZhu0728/TrguiNG/lint.yml?label=Lint&event=push)
 
 ![logo](https://i.imgur.com/QdgMWwW.png)
 
@@ -37,13 +41,17 @@ Transmission v2.40 or later is required.
 ## Downloads
 
 You can get the latest release from the
-[releases page](https://github.com/openscopeproject/TrguiNG/releases).
+[releases page](https://github.com/ManuZhu0728/TrguiNG/releases).
 
-Weekly builds of current development version are available from github
-[build workflows](https://github.com/openscopeproject/TrguiNG/actions/workflows/build.yml).
-Pick the latest successful run and scroll down to the artifacts section.
+Web test builds are available as artifacts of the
+[build workflow](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml).
 
 ## Compiling
+
+To build only the Web UI, run `npm ci` and `npm run build-web` with Node.js 24,
+Bash, jq and zip. The archive is written to `dist/trguing-web-<version>.zip`.
+
+### Desktop
 
 Prerequisites:
 - [Node.js 20](https://nodejs.org/) or later
@@ -85,7 +93,7 @@ Transmission supports custom web interfaces, all you have to do is run the daemo
 over it's `.../transmission/web/` endpoint.
 
 Example steps for debian:
-1. Download latest `trguing-web-xxxx.zip` zip from [releases](https://github.com/openscopeproject/TrguiNG/releases)
+1. Download latest `trguing-web-xxxx.zip` zip from [releases](https://github.com/ManuZhu0728/TrguiNG/releases)
    page.
 2. Unpack it anywhere, make sure that the user transmission runs under (by default `debian-transmission`)
    has read permissions.

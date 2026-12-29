@@ -1,6 +1,6 @@
 {
   "name": "trguing",
-  "version": "1.5.1",
+  "version": "1.5.102",
   "sideEffects": [
     "*.css"
   ],
@@ -13,6 +13,7 @@
     "webpack-serve": "webpack serve --config webpack.dev.mjs",
     "webpack-dev": "webpack --config webpack.dev.mjs",
     "webpack-prod": "webpack --config webpack.prod.mjs",
+    "build-web": "npm run webpack-prod && bash ci/pack-web.sh",
     "info": "tauri info",
     "react-devtools": "npx react-devtools"
   },

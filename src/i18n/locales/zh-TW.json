@@ -638,6 +638,7 @@
         "remoteInterfaceFor": "適用於",
         "torrentDaemon": "的遠端管理介面",
         "version": "版本",
+        "upstream": "上游版本",
         "frontend": "前端",
         "buildDate": "建置日期",
         "sourceCode": "原始碼",

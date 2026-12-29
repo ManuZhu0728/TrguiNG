@@ -4,14 +4,48 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - v**
+      - 'v*.*.*-r*'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      stable: ${{ steps.release.outputs.stable }}
+      upstream: ${{ steps.release.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check EE package versions
+        run: |
+          ./update_version.sh
+          git diff --exit-code
+      - run: npm ci
+      - run: npm run build-web
+      - name: Read release information
+        id: release
+        run: |
+          version=$(jq -r .gitVersion src/build/version.json)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "stable=$(jq '.channel == "stable"' ee-version.json)" >> "$GITHUB_OUTPUT"
+          jq -r '"upstream=v\(.upstreamVersion) @ \(.upstreamCommit)"' ee-version.json >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build web
+          path: dist/trguing-web-*.zip
+          if-no-files-found: error
+
   download-dbip:
+    needs: build-web
+    if: needs.build-web.outputs.stable == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
@@ -58,7 +92,7 @@ jobs:
       - name: setup node
         uses: actions/setup-node@v3
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: 'Setup Rust'
@@ -118,24 +152,11 @@ jobs:
           name: ${{ matrix.platform.rust_target }}
           path: "${{ join(fromJSON(steps.tauri_build.outputs.artifactPaths), '\n') }}"
 
-      - name: pack webapp
-        if: matrix.platform.os == 'ubuntu-latest'
-        working-directory: dist
-        id: pack-webapp
-        run: |
-          GIT_VERSION=`git describe --tags --always`
-          zip -9 -r "trguing-web-$GIT_VERSION.zip" ./* -x create\* -x \*.map -x \*flag-icons\*
-          echo "ZIPFILE=trguing-web-$GIT_VERSION.zip" >> $GITHUB_OUTPUT
-
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform.os == 'ubuntu-latest'
-        with:
-          name: build web
-          path: "dist/${{ steps.pack-webapp.outputs.ZIPFILE }}"
-
   publish:
-    needs: build-binaries
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-web, build-binaries]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.build-web.result == 'success' &&
+      (needs.build-web.outputs.stable == 'false' || needs.build-binaries.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -148,43 +169,31 @@ jobs:
         with:
           path: artifacts
       - name: Rename mac app archives
+        if: needs.build-web.outputs.stable == 'true'
         run: |
           mv artifacts/x86_64-apple-darwin/TrguiNG.app.tar.gz artifacts/x86_64-apple-darwin/TrguiNG_x86_64.app.tar.gz
           mv artifacts/aarch64-apple-darwin/TrguiNG.app.tar.gz artifacts/aarch64-apple-darwin/TrguiNG_aarch64.app.tar.gz
       - name: Downloaded artifacts
         run: ls -lhR artifacts/
 
-      # Generate changelog
-      - id: prevtag
-        run: |
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo '')
-          echo "previous_tag=$PREVIOUS_TAG" >> $GITHUB_OUTPUT
-
-      - name: Generate changelog
-        id: changelog
-        uses: jaywcjlove/changelog-generator@main
-        if: steps.prevtag.outputs.previous_tag
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          show-emoji: false
-
       # And create a release with the artifacts attached
       - name: 'create release'
-        uses: softprops/action-gh-release@v0.1.15
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
         with:
+          name: TrguiNG EE ${{ needs.build-web.outputs.version }}
           draft: true
+          prerelease: ${{ needs.build-web.outputs.stable == 'false' }}
+          generate_release_notes: true
           files: ./artifacts/**/*
           body: |
-            ${{ steps.changelog.outputs.compareurl }}
-
-            ${{ steps.changelog.outputs.changelog }}
+            Upstream TrguiNG ${{ needs.build-web.outputs.upstream }}
 
   update_aur:
     name: Publish AUR package
     needs: build-binaries
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'openscopeproject/TrguiNG' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3

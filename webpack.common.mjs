@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { execaSync } from "execa";
 import path from "path";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import CssMinimizerPlugin from "css-minimizer-webpack-plugin";
@@ -31,12 +30,15 @@ export const __dirname = url.fileURLToPath(new URL(".", import.meta.url));
 const tsConfig = JSON.parse(await readFile("./tsconfig.json"));
 const tauriConf = JSON.parse(await readFile("./src-tauri/tauri.conf.json"));
 
-const gitVersion = process.env.TRGUING_VERSION ?? execaSync("git", ["describe", "--tags", "--dirty", "--always"]).stdout;
-const versionInfo = `{
-    "gitVersion": "${gitVersion}",
-    "backendVersion": "${tauriConf.version}",
-    "buildDate": ${Date.now()}
-}`;
+const { upstreamVersion, upstreamCommit, revision, channel } = JSON.parse(await readFile("./ee-version.json"));
+const suffix = channel === "stable" ? "" : `-${channel}`;
+const versionInfo = JSON.stringify({
+    gitVersion: process.env.TRGUING_VERSION ?? `${upstreamVersion}-r${revision}${suffix}`,
+    upstreamVersion,
+    upstreamCommit,
+    backendVersion: tauriConf.version,
+    buildDate: Date.now(),
+}, null, 4);
 console.log(versionInfo);
 
 await mkdir(path.join(__dirname, "src/build/"), { recursive: true });

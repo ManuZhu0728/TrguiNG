@@ -4,6 +4,7 @@ on:
     types: [released]
 jobs:
   publish:
+    if: github.repository == 'openscopeproject/TrguiNG'
     runs-on: ubuntu-latest
     permissions:
       contents: read

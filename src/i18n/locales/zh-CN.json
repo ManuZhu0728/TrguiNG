@@ -638,6 +638,7 @@
         "remoteInterfaceFor": "",
         "torrentDaemon": "WebUI",
         "version": "版本",
+        "upstream": "上游版本",
         "frontend": "前端",
         "buildDate": "构建日期",
         "sourceCode": "源代码",

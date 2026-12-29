@@ -649,6 +649,7 @@
         "remoteInterfaceFor": "Remote interface for",
         "torrentDaemon": "torrent daemon",
         "version": "Version",
+        "upstream": "Upstream",
         "frontend": "Frontend",
         "buildDate": "Build date",
         "sourceCode": "Source code",
