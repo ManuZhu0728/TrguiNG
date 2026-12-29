@@ -652,6 +652,12 @@
         "errorRemoving": "Error al quitar los torrents"
     },
     "editLabels": {
+        "appendHint": "Añade etiquetas a estos torrents y conserva las que ya tienen.",
+        "removeHint": "Quita solo las etiquetas indicadas de estos torrents.",
+        "replaceHint": "Reemplaza todas las etiquetas de estos torrents. Deja el campo vacío para borrarlas.",
+        "append": "Añadir",
+        "remove": "Quitar",
+        "replace": "Reemplazar",
         "canNotSetLabels": "No se pueden asignar etiquetas",
         "requiresTransmission3": "Las etiquetas requieren Transmission 3.0 o posterior",
         "labelsUpdated": "Etiquetas actualizadas",

@@ -630,6 +630,12 @@
         "errorRemoving": "删除种子出错"
     },
     "editLabels": {
+        "appendHint": "为以下种子追加标签，保留原有标签。",
+        "removeHint": "仅从以下种子中移除指定标签。",
+        "replaceHint": "统一覆盖以下种子的标签。留空将清除全部标签。",
+        "append": "追加",
+        "remove": "移除",
+        "replace": "覆盖",
         "canNotSetLabels": "无法设置标签",
         "requiresTransmission3": "标签功能需要 Transmission 3.0 或更高版本",
         "labelsUpdated": "标签已更新",

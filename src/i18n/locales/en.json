@@ -641,6 +641,12 @@
         "errorRemoving": "Error removing torrents"
     },
     "editLabels": {
+        "appendHint": "Add labels to these torrents and keep their existing labels.",
+        "removeHint": "Remove only the specified labels from these torrents.",
+        "replaceHint": "Replace all labels on these torrents. Leave the field empty to clear them.",
+        "append": "Append",
+        "remove": "Remove",
+        "replace": "Replace",
         "canNotSetLabels": "Can not set labels",
         "requiresTransmission3": "Labels feature requires transmission 3.0 or later",
         "labelsUpdated": "Labels are updated",

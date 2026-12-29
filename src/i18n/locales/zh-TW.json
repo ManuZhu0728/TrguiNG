@@ -630,6 +630,12 @@
         "errorRemoving": "移除種子出錯"
     },
     "editLabels": {
+        "appendHint": "為以下種子追加標籤，保留原有標籤。",
+        "removeHint": "僅從以下種子移除指定標籤。",
+        "replaceHint": "統一覆寫以下種子的標籤。留空將清除所有標籤。",
+        "append": "追加",
+        "remove": "移除",
+        "replace": "覆寫",
         "canNotSetLabels": "無法設定標籤",
         "requiresTransmission3": "標籤功能需要 Transmission 3.0 或更高版本",
         "labelsUpdated": "標籤已更新",

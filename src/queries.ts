@@ -236,13 +236,17 @@ export function useMutateTorrent() {
     const client = useTransmissionClient();
 
     return useMutation({
-        mutationFn: async ({ torrentIds, fields }: TorrentMutationVariables) => {
-            await client.setTorrents(torrentIds, fields);
+        mutationFn: async (updates: TorrentMutationVariables | TorrentMutationVariables[]) => {
+            for (const { torrentIds, fields } of Array.isArray(updates) ? updates : [updates]) {
+                await client.setTorrents(torrentIds, fields);
+            }
         },
-        onSuccess: (_, { torrentIds, fields }: TorrentMutationVariables) => {
-            // some mutable fields like "files-unwanted" don't map directly to
-            // proper torrent fields but it's ok to have some extra entrie in the object
-            updateCachedTorrentFields(serverConfig.name, torrentIds, fields);
+        onSettled: (_, error, updates) => {
+            // Refresh a batch once, including any groups applied before a failure.
+            if (!Array.isArray(updates)) {
+                if (error != null) return;
+                updateCachedTorrentFields(serverConfig.name, updates.torrentIds, updates.fields);
+            }
             void queryClient.invalidateQueries(TorrentKeys.all(serverConfig.name));
         },
     });
