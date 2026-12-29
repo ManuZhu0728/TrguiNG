@@ -35,6 +35,8 @@
 > * In Beta2, right-click the table header to enable **Related torrents** or the sidebar to enable **Cross-seeding**. The count includes the current torrent. Click it to see which torrents share all or some file paths.
 > * In the removal dialog, choose **Delete data only if no other torrent uses it** to check for shared files on this Transmission server. **Shift+Delete** preselects unconditional data deletion.
 > * Use **Copy** in the torrent menu for names, directories, full paths or magnet links. Under **Stopped**, filter by **Completed** or **Incomplete**.
+> * In Beta3, search existing download directories and check free space when adding or moving torrents. Drop multiple `.torrent` files to set their options together or choose **Configure individually**.
+> * Select multiple torrents and press **F7** to append or remove labels while keeping other labels. Choose **Replace** to give all selected torrents the same labels.
 >
 > **中文**
 >
@@ -44,6 +46,8 @@
 > * Beta2 可右键表头开启**关联任务数**，或右键侧栏开启**辅种状态**。计数包含当前任务，点击数字可查看哪些任务的文件路径完全或部分重合。
 > * 在删除框勾选**仅删除无其他任务引用的数据**，可检查当前 Transmission 实例中的共享文件。**Shift+Delete** 预选的是**同时删除数据**，会跳过共享检查。
 > * 右键任务可批量**复制**名称、保存目录、完整路径或磁力链接。**已暂停**下可分别筛选**已完成**和**未完成**的任务。
+> * Beta3 添加或移动种子时可搜索已有下载目录，并查看目标目录的剩余空间。一次拖入多个 `.torrent` 文件可统一设置，也可选择**逐个设置**。
+> * 多选后按 **F7** 可追加或移除指定标签，保留各任务的其他标签。选择**覆盖**才会统一替换整批任务的标签。
 >
 > </details>
 >

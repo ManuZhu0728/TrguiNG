@@ -20,7 +20,7 @@
 
 ## 开发基线
 
-2026-12-29 已在 `ee-next` 合入上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`Shift+Delete` 打开确认框并预勾「同时删除数据」，仍需用户确认。普通 `Delete` 和工具栏沿用删除偏好。已发布的 Beta1 基于 `ba7faa5`，不含这次快捷键更新。当前开发构建使用 `1.5.1-r2-beta2`。
+已发布的 [WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2) 基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`Shift+Delete` 打开确认框并预勾「同时删除数据」，仍需用户确认。普通 `Delete` 和工具栏沿用删除偏好。2026-12-29 再次核对上游后，`ee-next` 沿用此基线，开发构建为 `1.5.1-r2-beta3`。
 
 每次同步先核对 `upstream/master` 的增量，尤其是同一组件的改动。在 [ee-version.json](../ee-version.json) 记录合入的上游提交。保持 WebUI 优先，复用现有交互和[翻译机制](../src/i18n/README.md)。
 
@@ -83,19 +83,21 @@
 
 ### 4. 目录选择与剩余空间
 
-扩展共用的 [TorrentLocation](../src/components/modals/common.tsx)，让添加种子、添加磁力和移动数据都能搜索现有任务的 `downloadDir`。保留预设和历史目录，候选项去重。选定路径后复用 [getFreeSpace](../src/rpc/client.ts) 查询目标位置，避免使用默认目录的旧读数。
+添加种子、添加磁力和移动数据共用 [TorrentLocation](../src/components/modals/common.tsx)。按预设、历史、当前服务器所有任务的 `downloadDir` 分组去重，可输入关键词查找或直接填写新路径。添加时留空使用服务器默认目录。
+
+选定目录或停止输入 300 毫秒后，按服务器和路径查询[目标目录剩余空间](../src/queries.ts)。等待时隐藏旧读数。仅当查询默认目录时，才允许回退到会话中的默认目录容量。
 
 **验收** 新浏览器没有历史记录，仍能选到已有任务的目录。切换到另一块盘时空间随之更新。目录不存在时提示检查路径，查不到显示「未知」，真实零值显示 `0 B`。Unraid 上曾复现默认目录不存在返回 `-1`，群晖 [#11](https://github.com/ManuZhu0728/TrguiNG/issues/11) 的原因仍待确认。参考 [jayzcoder #64](https://github.com/jayzcoder/TrguiNG/issues/64)、[上游 #227](https://github.com/openscopeproject/TrguiNG/issues/227) 和[上游方案 #127](https://github.com/openscopeproject/TrguiNG/pull/127)。
 
 ### 5. 批量拖入种子
 
-保留[拖拽队列](../src/components/modals/servermodals.tsx)中同一次拖入的文件集合，复用[文件选择器的多选逻辑](../src/components/modals/add.tsx)。默认一次设置目录、标签、优先级和是否开始，保留「逐个设置」入口。
+[拖拽队列](../src/components/modals/servermodals.tsx)将一次拖入的文件作为一个批次。拖入与文件选择器多选共用[添加窗口](../src/components/modals/add.tsx)，统一设置目录、标签、优先级和是否开始。批量窗口取消会跳过整批，选择「逐个设置」后取消只跳过当前文件。连续两次拖入分别确认。
 
 **验收** 拖入 10 个不同的 `.torrent` 只弹一个窗口。选择暂停后，10 个任务都暂停且各自名称不变。取消不提交，单文件流程不变。参考[旧版拖拽](https://github.com/jayzcoder/TrguiNG/commit/13cecc105e5b0eb26e261a3273d9972560be633b)、[上游 #325](https://github.com/openscopeproject/TrguiNG/issues/325) 和[批量重命名问题 #335](https://github.com/openscopeproject/TrguiNG/issues/335)。
 
 ### 6. 批量修改标签
 
-[现有 F7 弹窗](../src/components/modals/editlabels.tsx)将各任务的标签合并，再向整批写入同一份列表。多选时增加「追加」「移除」，保留「覆盖」。按任务分别计算目标标签，相同结果合并提交。单选沿用原交互。
+[F7 弹窗](../src/components/modals/editlabels.tsx)多选默认「追加」，也可「移除」指定标签。明确选择「覆盖」后统一替换，留空会清空所选任务的标签。分别计算目标标签，跳过未变化项，相同结果合并提交。单选沿用原交互。
 
 **验收** 给「电影」和「剧集」两项追加「保种」，各自保留原分类。移除「保种」后恢复原样。只有明确选择覆盖时才统一标签。
 
