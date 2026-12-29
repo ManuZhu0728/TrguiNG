@@ -59,6 +59,7 @@
         "connect": "連線"
     },
     "filters": {
+        "clearTracker": "清除 Tracker 篩選",
         "sections": {
             "CrossSeed": "輔種狀態",
             "Status": "狀態",

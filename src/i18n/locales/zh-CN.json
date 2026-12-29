@@ -59,6 +59,7 @@
         "connect": "连接"
     },
     "filters": {
+        "clearTracker": "清除 Tracker 筛选",
         "sections": {
             "CrossSeed": "辅种状态",
             "Status": "状态",

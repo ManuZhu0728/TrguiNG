@@ -59,6 +59,7 @@
         "connect": "Подключиться"
     },
     "filters": {
+        "clearTracker": "Сбросить фильтр трекера",
         "sections": {
             "CrossSeed": "Перекрёстная раздача",
             "Status": "Состояние",

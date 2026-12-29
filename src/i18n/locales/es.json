@@ -59,6 +59,7 @@
         "connect": "Conectar"
     },
     "filters": {
+        "clearTracker": "Quitar filtro de tracker",
         "sections": {
             "CrossSeed": "Siembra cruzada",
             "Status": "Estado",

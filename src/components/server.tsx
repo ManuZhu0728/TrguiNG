@@ -25,7 +25,7 @@ import type { ServerTorrentData, Torrent, TrackerStats } from "../rpc/torrent";
 import { ServerRpcVersionContext, ServerSelectedTorrentsContext, ServerTorrentDataContext, trackerHost } from "../rpc/torrent";
 import { MemoizedDetails } from "./details";
 import type { TorrentFilter } from "./filters";
-import { DefaultFilter, Filters, hasTorrentError } from "./filters";
+import { DefaultFilter, Filters, hasTorrentError, isTrackerFilter } from "./filters";
 import { Statusbar } from "./statusbar";
 import { TorrentTable, useInitialTorrentRequiredFields } from "./tables/torrenttable";
 import { MemoizedToolbar } from "./toolbar";
@@ -44,6 +44,11 @@ function currentFiltersReducer(
     oldFilters: TorrentFilter[],
     action: { verb: "set" | "toggle", filter: TorrentFilter },
 ) {
+    if (isTrackerFilter(action.filter)) {
+        const base = oldFilters.filter((f) => !isTrackerFilter(f));
+        if (action.verb === "toggle" && oldFilters.some((f) => f.id === action.filter.id)) return base;
+        return [...base, action.filter];
+    }
     if (action.verb === "set") return [action.filter];
     const newFilters = oldFilters.filter((filter) => filter.id !== action.filter.id);
     if (newFilters.length === oldFilters.length) {
@@ -178,9 +183,13 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
 
     const { selectedTorrents, selectedReducer, selectAll } = useSelected();
 
-    const filteredTorrents = useMemo(() => torrents?.filter((t) => {
-        return currentFilters.every((f) => f.filter(t)) && searchFilter(t);
-    }) ?? [], [torrents, currentFilters, searchFilter]);
+    // Keep the other sites available when selecting or switching the primary tracker.
+    const [trackerTorrents, filteredTorrents] = useMemo(() => {
+        const tracker = currentFilters.find(isTrackerFilter);
+        const base = currentFilters.filter((f) => f !== tracker);
+        const matches = torrents?.filter((t) => base.every((f) => f.filter(t)) && searchFilter(t)) ?? [];
+        return [matches, tracker === undefined ? matches : matches.filter(tracker.filter)];
+    }, [torrents, currentFilters, searchFilter]);
 
     useEffect(() => {
         if ((torrents?.findIndex((t) => t.id === currentTorrent) ?? -1) === -1) setCurrentTorrentInt(undefined);
@@ -293,6 +302,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                     ? <div className="scrollable">
                         <Filters
                             torrents={torrents ?? []}
+                            trackerTorrents={trackerTorrents}
                             currentFilters={currentFilters}
                             setCurrentFilters={setCurrentFilters}
                             selectAll={selectAllFiltered}

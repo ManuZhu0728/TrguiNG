@@ -25,7 +25,7 @@ import type { FilterSectionName, SectionsVisibility, StatusFilterName } from "..
 import { ConfigContext, ServerConfigContext } from "../config";
 import { ActionIcon, Box, Divider, Flex, Menu } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { bytesToHumanReadableStr, eventHasModKey } from "trutil";
+import { byteRateToHumanReadableStr, bytesToHumanReadableStr, eventHasModKey } from "trutil";
 import { useContextMenu } from "./contextmenu";
 import { MemoSectionsContextMenu, getSectionsMap } from "./sectionscontextmenu";
 import { useTranslation } from "react-i18next";
@@ -34,6 +34,10 @@ const { copyToClipboard } = await import(/* webpackChunkName: "taurishim" */"tau
 export interface TorrentFilter {
     id: string,
     filter: (t: Torrent) => boolean,
+}
+
+export function isTrackerFilter(filter: TorrentFilter) {
+    return filter.id.startsWith("tracker-");
 }
 
 interface NamedFilter {
@@ -153,6 +157,7 @@ interface WithCurrentFilters {
 
 interface FiltersProps extends WithCurrentFilters {
     torrents: Torrent[],
+    trackerTorrents: Torrent[],
     selectAll: () => void,
     onShowRelations: (visible: boolean) => void,
     relationsError: boolean,
@@ -171,6 +176,7 @@ interface FilterRowProps extends CommonFilterRowProps {
     stats: {
         count: number,
         size: number,
+        rateUpload?: number,
     },
 }
 
@@ -237,12 +243,14 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
         onKeyDown={filterOnKeyDown}
     >
         <div className="icon-container"><props.filter.icon /></div>
-        <div style={{ flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{props.label ?? props.filter.name}</div>
+        <div title={props.label ?? props.filter.name} style={{ flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+            {props.label ?? props.filter.name}
+        </div>
         <div style={{ flexShrink: 0 }}>{`(${props.stats.count})`}</div>
-        {props.showSizes && <>
-            <div style={{ flexGrow: 1 }}></div>
-            <div style={{ flexShrink: 0 }}>{`[${bytesToHumanReadableStr(props.stats.size, 1)}]`}</div>
-        </>}
+        {(props.showSizes || props.stats.rateUpload !== undefined) && <div className="filter-stats">
+            {props.stats.rateUpload !== undefined && <span>{`↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`}</span>}
+            {props.showSizes && <span>{`[${bytesToHumanReadableStr(props.stats.size, 1)}]`}</span>}
+        </div>}
     </Flex>;
 });
 
@@ -476,7 +484,7 @@ function statCount(torrents: Torrent[]) {
 }
 
 export const Filters = React.memo(function Filters({
-    torrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError,
+    torrents, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError,
 }: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
@@ -508,9 +516,8 @@ export const Filters = React.memo(function Filters({
         return flattenTree(tree);
     }, [pathsAndSizes, serverConfig.expandedDirFilters, config.values.interface.compactDirectories]);
 
-    const [labels, trackers] = useMemo(() => {
+    const labels = useMemo(() => {
         const labels: Record<string, { count: number, size: number }> = {};
-        const trackers: Record<string, { count: number, size: number }> = {};
         config.values.interface.preconfiguredLabels.forEach((label) => {
             labels[label] = { count: 0, size: 0 };
         });
@@ -521,14 +528,23 @@ export const Filters = React.memo(function Filters({
             labels[l].size += t.sizeWhenDone;
         }));
 
-        torrents.forEach((t) => {
-            if (!(t.cachedMainTracker in trackers)) trackers[t.cachedMainTracker] = { count: 0, size: 0 };
-            trackers[t.cachedMainTracker].count += 1;
-            trackers[t.cachedMainTracker].size += t.sizeWhenDone;
-        });
-
-        return [labels, trackers];
+        return labels;
     }, [config, torrents]);
+
+    const activeTracker = currentFilters.find(isTrackerFilter);
+    const trackers = useMemo(() => {
+        const counts: Record<string, { count: number, size: number, rateUpload: number }> = Object.create(null);
+        for (const torrent of trackerTorrents) {
+            const stats = counts[torrent.cachedMainTracker] ??= { count: 0, size: 0, rateUpload: 0 };
+            stats.count++;
+            stats.size += torrent.sizeWhenDone;
+            stats.rateUpload += torrent.rateUpload;
+        }
+        if (activeTracker !== undefined) {
+            counts[activeTracker.id.slice("tracker-".length)] ??= { count: 0, size: 0, rateUpload: 0 };
+        }
+        return counts;
+    }, [trackerTorrents, activeTracker]);
 
     const errors = useMemo(() => {
         const counts: Record<string, { count: number, size: number }> = Object.create(null);
@@ -768,11 +784,22 @@ export const Filters = React.memo(function Filters({
                         {...rowProps}
                     />)}
             </div>}
-            {sections[sectionsMap.Trackers].visible && <div style={{ order: sectionsMap.Trackers }}>
+            {sections[sectionsMap.Trackers].visible && <div style={{ order: sectionsMap.Trackers, containerType: "inline-size" }}>
                 <Divider
                     mx="sm"
                     mt="md"
-                    label={t("filters.sections.Trackers")}
+                    label={<Flex align="center" gap="xs">
+                        {t("filters.sections.Trackers")}
+                        {activeTracker !== undefined && <ActionIcon
+                            size="xs"
+                            variant="subtle"
+                            title={t("filters.clearTracker")}
+                            aria-label={t("filters.clearTracker")}
+                            onClick={() => { setCurrentFilters({ verb: "toggle", filter: activeTracker }); }}
+                        >
+                            <Icon.XLg size="0.8rem" />
+                        </ActionIcon>}
+                    </Flex>}
                     labelPosition="center"
                 />
                 {Object.keys(trackers).sort().map((tracker) =>

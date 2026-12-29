@@ -131,6 +131,22 @@ svg:not(:root) {
     cursor: pointer;
 }
 
+.filter-stats {
+    display: flex;
+    flex-shrink: 0;
+    margin-left: auto;
+    gap: var(--mantine-spacing-sm);
+}
+
+@container (max-width: 22rem) {
+    .filter-stats {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0;
+        font-size: 0.9em;
+    }
+}
+
 @media (hover: hover) {
     :not(:hover) > .directory-copy:not(:focus-visible) {
         opacity: 0;
