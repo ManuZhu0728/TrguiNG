@@ -55,7 +55,7 @@ export function EditLabelsModal(props: ModalState) {
     const rpcVersion = useServerRpcVersion();
     const [labels, setLabels] = useState<string[]>([]);
     const [mode, setMode] = useState<LabelMode>("append");
-    const multiple = serverSelected.size > 1;
+    const [multiple, setMultiple] = useState(false);
     const selected = useMemo(() => opened
         ? serverData.torrents.filter((torrent) => serverSelected.has(torrent.id))
         : [], [opened, serverData.torrents, serverSelected]);
@@ -69,9 +69,13 @@ export function EditLabelsModal(props: ModalState) {
 
     const wasOpened = useRef(false);
     useEffect(() => {
-        if (opened && !wasOpened.current) changeMode(multiple ? "append" : "replace");
+        if (opened && !wasOpened.current) {
+            const batch = serverSelected.size > 1;
+            setMultiple(batch);
+            changeMode(batch ? "append" : "replace");
+        }
         wasOpened.current = opened;
-    }, [changeMode, multiple, opened]);
+    }, [changeMode, opened, serverSelected.size]);
 
     const { mutate } = useMutateTorrent();
 
@@ -118,6 +122,7 @@ export function EditLabelsModal(props: ModalState) {
                 size="lg"
                 onClose={props.close}
                 onSave={onSave}
+                saveDisabled={selected.length === 0}
                 centered
                 title={t("editLabels.editTorrentLabels")}
             >

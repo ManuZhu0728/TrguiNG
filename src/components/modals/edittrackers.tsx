@@ -32,8 +32,13 @@ import { useServerRpcVersion, useServerSelectedTorrents, useServerTorrentData } 
 const trackerHost = /^([a-z]+:\/\/(?:[^/?#@\s]+@)?)(\[[\da-f:.]+\]|[^:/?#@[\]\s]+)/gim;
 
 function validHost(value: string) {
-    if (/^\[[\da-f:.]+\]$|^\d+(\.\d+){3}$/i.test(value)) return URL.canParse("http://" + value);
-    return value.length <= 253 && value.split(".").every((label) => /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/i.test(label));
+    const hostname = value.length <= 253 && value.split(".").every((label) => /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/i.test(label));
+    if (!hostname && !/^\[[\da-f:.]+\]$/i.test(value)) return false;
+    try {
+        return new URL("http://" + value).hostname !== "";
+    } catch {
+        return false;
+    }
 }
 
 function replacements(torrents: TorrentBase[], from: string, to: string) {
