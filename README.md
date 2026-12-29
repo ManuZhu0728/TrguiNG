@@ -37,6 +37,8 @@
 > * Use **Copy** in the torrent menu for names, directories, full paths or magnet links. Under **Stopped**, filter by **Completed** or **Incomplete**.
 > * In Beta3, search existing download directories and check free space when adding or moving torrents. Drop multiple `.torrent` files to set their options together or choose **Configure individually**.
 > * Select multiple torrents and press **F7** to append or remove labels while keeping other labels. Choose **Replace** to give all selected torrents the same labels.
+> * In Beta4, combine `tracker:example.org` and `error:timeout` with a name, path or label. Search checks all trackers. The sidebar groups results by primary tracker and shows the total upload speed of each group.
+> * On RPC 17 or later, select torrents and open **Trackers** to preview a domain replacement. When adding several magnet links or URLs, you can set a delay between submissions. The default is zero.
 >
 > **中文**
 >
@@ -48,6 +50,8 @@
 > * 右键任务可批量**复制**名称、保存目录、完整路径或磁力链接。**已暂停**下可分别筛选**已完成**和**未完成**的任务。
 > * Beta3 添加或移动种子时可搜索已有下载目录，并查看目标目录的剩余空间。一次拖入多个 `.torrent` 文件可统一设置，也可选择**逐个设置**。
 > * 多选后按 **F7** 可追加或移除指定标签，保留各任务的其他标签。选择**覆盖**才会统一替换整批任务的标签。
+> * Beta4 可将 `tracker:example.org`、`error:timeout` 与名称、路径、标签组合搜索。搜索覆盖全部 Tracker，侧栏按主 Tracker 汇总当前结果的任务数和上传速度。
+> * RPC 17 及以上可多选任务，右键打开 **Tracker**，预览并替换域名。批量添加磁力链接或 URL 时可设置提交间隔，默认不等待。
 >
 > </details>
 >

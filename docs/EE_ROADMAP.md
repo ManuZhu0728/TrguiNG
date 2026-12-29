@@ -1,6 +1,6 @@
 # TrguiNG EE 开发路线图
 
-以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能一起进入 Beta2，第三阶段的三项进入 Beta3。正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
+以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能进入 Beta2，第三阶段的三项进入 Beta3。第四阶段以 Beta4 为开发版本，正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
 
 ## 优先级和分期
 
@@ -15,12 +15,16 @@
 | 4 | 复用已有下载目录并显示目标空间 | 添加和移动都能受益，减少手输路径和选错盘 | 三 |
 | 5 | 拖入多个种子只确认一次 | 大批量导入时节省最多点击，可复用文件选择器 | 三 |
 | 6 | 批量追加、移除标签 | 避免把不同任务的原有分类混在一起 | 三 |
+| 8 | Tracker 域名与错误搜索 | 复用列表已有字段，定位备用 Tracker 和异常任务 | 四 |
+| 9 | 按主 Tracker 筛选和汇总上传速度 | 看清当前分类下各站点的任务数与上传速度 | 四 |
+| 10 | 批量替换 Tracker 域名 | 站点迁移时保留每个任务自己的路径、密钥和分层 | 四 |
+| 11 | 多链接添加间隔 | 允许按需放慢连续添加，默认不等待 | 四 |
 
-保留原功能编号。第 1、7 项一起验收文件路径判断，第 2、3 项可并行开发。第 4、5 项共用添加窗口，先完成目录选择再接入拖拽。第 6 项可独立开发。第四阶段按实际反馈再选，暂不绑定版本号。
+保留原功能编号。第 1、7 项一起验收文件路径判断，第 2、3 项可并行开发。第 4、5 项共用添加窗口，第 6 项可独立开发。第 8、9 项共用筛选结果，第 10 项单独检查实际写入的 Tracker 列表，第 11 项独立检查请求间隔。
 
 ## 开发基线
 
-已发布的 [WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2) 基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`Shift+Delete` 打开确认框并预勾「同时删除数据」，仍需用户确认。普通 `Delete` 和工具栏沿用删除偏好。2026-12-29 再次核对上游后，`ee-next` 沿用此基线，开发构建为 `1.5.1-r2-beta3`。
+已发布的 [WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2) 和 [Beta3](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta3) 均基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。2026-12-29 再次核对上游后，`ee-next` 沿用此基线，开发构建为 `1.5.1-r2-beta4`。
 
 每次同步先核对 `upstream/master` 的增量，尤其是同一组件的改动。在 [ee-version.json](../ee-version.json) 记录合入的上游提交。保持 WebUI 优先，复用现有交互和[翻译机制](../src/i18n/README.md)。
 
@@ -101,11 +105,28 @@
 
 **验收** 给「电影」和「剧集」两项追加「保种」，各自保留原分类。移除「保种」后恢复原样。只有明确选择覆盖时才统一标签。
 
-## 第四阶段候选 · 按使用反馈选择
+## 第四阶段 · Tracker 管理与多链接添加（Beta4）
 
-| 建议顺序 | 功能和实现入口 | 最小验收与参考 |
-| --- | --- | --- |
-| 8 | 扩展[搜索框](../src/components/server.tsx)，增加 `tracker:` 域名和 `error:` 错误搜索 | 与已有 `path:`、`label:` 组合，能查非首个 Tracker。复用[现有列表字段](../src/rpc/transmission.ts)，体积和分享率条件后续再评估 |
-| 9 | 复用[侧栏](../src/components/filters.tsx)，对当前结果按主 Tracker 二次筛选、汇总数量和实时上传速度 | 多 Tracker 任务只计一次，清空筛选后恢复。统计只代表任务上传速度。[旧版实现](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/server.tsx#L235-L247) |
-| 10 | [批量编辑 Tracker](../src/components/modals/edittrackers.tsx)时按域名查找替换，先预览命中数 | 只改匹配主机名，保留每项的路径、密钥和其他 Tracker。旧版有[批量编辑](https://github.com/jayzcoder/TrguiNG/commit/09c82754a4940ba83083324771ae03e68ed59ec7)，按域替换是 EE 的建议 |
-| 11 | 给[多链接添加队列](../src/components/modals/add.tsx)增加可选间隔 | 默认零等待。三条链接只等待两次，显示下一条倒计时。[旧版实现](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/modals/add.tsx#L259-L296) |
+### 8. Tracker 域名与错误搜索
+
+[搜索框](../src/components/server.tsx)支持 `tracker:` 匹配任一 Tracker 的主机名，`error:` 查找当前错误，单独输入 `error:` 可列出错误任务。多个条件用空格分隔，必须同时满足。沿用 `path:`、`label:` 的大小写规则和等号写法，复用[列表已有字段](../src/rpc/transmission.ts)。
+
+**验收** 输入 `label:PT path:movies tracker:example.org error:timeout`，能找到备用 Tracker 匹配且当前报错的任务。仅路径或密钥包含域名的任务不会命中。快速输入再清空，搜索结果不会回跳。
+
+### 9. 按主 Tracker 筛选和汇总上传速度
+
+[Tracker 分布](../src/components/filters.tsx)按当前搜索和其他侧栏条件统计。点击站点进一步筛选，切换站点时保留其他条件，点击分组标题旁的 × 清除站点条件。每个任务只归入一个主 Tracker，速度为这些任务的 `rateUpload` 总和，无法据此判断流量来自哪个 Tracker 的用户。参考[旧版统计](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/server.tsx#L235-L247)。
+
+**验收** 两个同站任务分别上传 2 和 3 KB/s，统计为 5 KB/s。多 Tracker 不重复计数，切换搜索条件后速度和数量跟随更新。即使当前站点没有匹配项，也能清除站点条件。
+
+### 10. 批量替换 Tracker 域名
+
+RPC 17 及以上支持多选后从右键菜单进入 [Tracker 编辑器](../src/components/modals/edittrackers.tsx)。默认进入「替换域名」，按需读取选中任务的 `trackerList`，预览命中的任务数与地址数，保存时仅更新匹配的任务。原「编辑列表」模式会把同一份列表写给所选任务。旧版 RPC 保留单选编辑。参考[旧版批量编辑](https://github.com/jayzcoder/TrguiNG/commit/09c82754a4940ba83083324771ae03e68ed59ec7)。
+
+**验收** 将 `old.example` 换为 `new.example`，逐项比对原协议、端口、路径、密钥、查询参数和分层。保留子域名、近似域名和未选任务。无效输入、零命中、取消均不提交。
+
+### 11. 多链接添加间隔
+
+[磁力链接或 URL 添加窗口](../src/components/modals/add.tsx)在输入多行链接时显示「添加间隔（秒）」，每次打开默认 0。第一条立即提交，前一条处理结束后等待指定秒数，通知里显示倒计时。参考[旧版实现](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/modals/add.tsx#L259-L296)。
+
+**验收** 输入三条链接并设置 2 秒间隔，仅等待两次。中间一条失败仍处理最后一条。等待期间再次打开窗口，旧批次不会清除新输入。
