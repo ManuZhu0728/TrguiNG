@@ -290,6 +290,7 @@
             "switchServer": "Switch server",
             "link": "Link",
             "magnetLinks": "Magnet links, one per line",
+            "linkInterval": "Interval (seconds)",
             "add": "Add",
             "addTrackers": "Add trackers",
             "configureIndividually": "Configure individually",
@@ -312,6 +313,7 @@
                 "errorAddingTrackers": "Error adding trackers",
                 "errorRenamingTorrent": "Error renaming torrent",
                 "processingMagnetLinks": "Processing magnet links ({{current}}/{{total}})",
+                "nextLink": "Processed {{current}}/{{total}}. Next link in {{seconds}} s",
                 "processedMagnetLinks_one": "Processed {{count}} magnet link",
                 "processedMagnetLinks_other": "Processed {{count}} magnet links"
             }

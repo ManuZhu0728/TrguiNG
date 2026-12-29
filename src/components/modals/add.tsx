@@ -16,13 +16,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ActionIcon, Box, Button, Checkbox, Divider, Flex, Group, Menu, SegmentedControl, Text, Textarea, TextInput } from "@mantine/core";
+import { ActionIcon, Box, Button, Checkbox, Divider, Flex, Group, Menu, NumberInput, SegmentedControl, Text, Textarea, TextInput } from "@mantine/core";
 import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ModalState, LocationData } from "./common";
 import { HkModal, LimitedNamesList, TorrentLabels, TorrentLocation, useTorrentLocation } from "./common";
 import type { PriorityNumberType } from "rpc/transmission";
 import { PriorityColors, PriorityStrings } from "rpc/transmission";
-import type { Torrent } from "rpc/torrent";
 import { useServerTorrentData, useServerRpcVersion } from "rpc/torrent";
 import { CachedFileTree } from "cachedfiletree";
 import { FileTreeTable, useUnwantedFiles } from "components/tables/filetreetable";
@@ -194,51 +193,28 @@ function TabSwitchDropdown({ tabsRef }: { tabsRef: React.RefObject<ServerTabsRef
     );
 }
 
-interface LinkData {
-    link: string,
-    magnetData: {
-        hash: string,
-        trackers: string[],
-    } | null,
-    existingTorrent: Torrent | undefined,
-}
-
 export function AddMagnet(props: AddCommonModalProps) {
     const { t } = useTranslation();
     const serverData = useServerTorrentData();
     const [magnet, setMagnet] = useState<string>("");
+    const [interval, setIntervalSeconds] = useState<number | string>(0);
+    const links = useMemo(() => magnet.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== ""), [magnet]);
 
     useEffect(() => {
         if (props.opened) {
+            setIntervalSeconds(0);
             if (typeof props.uri === "string") setMagnet(props.uri);
             else setMagnet("");
         }
     }, [props.uri, props.opened]);
 
-    const [magnetData, setMagnetData] = useState<{ hash: string, trackers: string[] }>();
-
-    useEffect(() => {
-        const links = magnet.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
-        if (links.length > 1) {
-            setMagnetData(undefined);
-        } else {
-            setMagnetData(decodeMagnetLink(magnet));
-        }
-    }, [magnet]);
-
-    const [existingTorrent, setExistingTorrent] = useState<Torrent>();
-
-    useEffect(() => {
-        if (magnetData !== undefined && magnetData.hash !== "") {
-            const torrent = serverData.torrents.find((t) => t.hashString === magnetData.hash);
-            setExistingTorrent(torrent);
-        } else {
-            setExistingTorrent(undefined);
-        }
-    }, [serverData, props.serverName, magnetData]);
+    const magnetData = useMemo(() => links.length === 1 ? decodeMagnetLink(links[0]) : undefined, [links]);
+    const existingTorrent = magnetData?.hash
+        ? serverData.torrents.find((torrent) => torrent.hashString === magnetData.hash)
+        : undefined;
 
     const common = useCommonProps(props.opened);
-    const { close } = props;
+    const { close, serverName } = props;
     const addMutation = useAddTorrent(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         useCallback((response: any) => {
@@ -268,127 +244,94 @@ export function AddMagnet(props: AddCommonModalProps) {
             });
         }, [t]),
     );
-    const mutateAddTrackers = useTorrentAddTrackers();
+    const trackerMutation = useTorrentAddTrackers();
 
     // capturing client here instead of the mutation hook to maintain it
     // throughout the batch regardless of server switches or closed tabs
     const client = useTransmissionClient();
 
     const onAdd = useCallback(() => {
-        if (magnet === "") return;
-
-        common.onAdd();
-        const links = magnet.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
         if (links.length === 0) return;
 
-        const queue: Array<LinkData> = [];
+        const queue = links.map((link) => {
+            const { hash, trackers } = decodeMagnetLink(link);
+            const torrentId = hash === "" ? undefined : serverData.torrents.find((t) => t.hashString === hash)?.id;
+            return { link, trackers, torrentId };
+        });
 
-        // Parse all links and determine if each is new or existing
-        for (const link of links) {
-            const parsed = decodeMagnetLink(link);
-            if (parsed === null) continue;
-
-            let existing: Torrent | undefined = undefined;
-            if (parsed.hash !== "") {
-                const torrent = serverData.torrents.find((t) => t.hashString === parsed.hash);
-                if (torrent !== undefined) {
-                    existing = torrent;
-                }
-            }
-
-            queue.push({ link, magnetData: parsed, existingTorrent: existing });
-        }
-
-        if (queue.length === 0) return;
-
-        let currentIndex = 0;
-
-        const updateNotification = queue.length <= 1
-            ? ""
-            : notifications.show({
-                message: t("modals.add.notifications.processingMagnetLinks", { current: 0, total: queue.length }),
-                color: "blue",
-                autoClose: false,
-            });
-
-        const processNextLink = () => {
-            if (currentIndex >= queue.length) {
-                // All links processed
-                setMagnet("");
-                if (updateNotification !== "") {
-                    notifications.update({
-                        id: updateNotification,
-                        message: t("modals.add.notifications.processedMagnetLinks", { count: queue.length }),
-                        color: "blue",
-                        autoClose: true,
-                    });
-                }
-                return;
-            }
-
-            if (updateNotification !== "") {
-                notifications.update({
-                    id: updateNotification,
-                    message: t("modals.add.notifications.processingMagnetLinks", { current: currentIndex + 1, total: queue.length }),
+        const processQueue = async () => {
+            const total = queue.length;
+            const notificationId = total > 1
+                ? notifications.show({
+                    message: t("modals.add.notifications.processingMagnetLinks", { current: 1, total }),
                     color: "blue",
                     autoClose: false,
-                });
-            }
+                })
+                : undefined;
 
-            const current = queue[currentIndex];
-            if (current.existingTorrent === undefined) {
-                // New torrent - add
-                addMutation.mutate(
-                    {
+            for (const [index, { link, trackers, torrentId }] of queue.entries()) {
+                if (index > 0 && notificationId !== undefined) {
+                    for (let seconds = Number(interval); seconds > 0; seconds--) {
+                        notifications.update({
+                            id: notificationId,
+                            message: t("modals.add.notifications.nextLink", { current: index, total, seconds }),
+                        });
+                        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+                    }
+                    notifications.update({
+                        id: notificationId,
+                        message: t("modals.add.notifications.processingMagnetLinks", { current: index + 1, total }),
+                    });
+                }
+
+                if (torrentId === undefined) {
+                    await addMutation.mutateAsync({
                         client,
-                        url: current.link,
+                        serverName,
+                        url: link,
                         downloadDir: common.props.location.path,
                         labels: common.props.labels,
                         paused: !common.props.start,
                         sequential_download: common.props.sequential,
                         bandwidthPriority: common.props.priority,
                         canRename: false,
-                    },
-                    {
-                        onSettled: () => {
-                            currentIndex++;
-                            processNextLink();
-                        },
-                    },
-                );
-            } else {
-                // Existing torrent - add trackers
-                mutateAddTrackers(
-                    { torrentId: current.existingTorrent.id, trackers: current.magnetData?.trackers ?? [] },
-                    {
-                        onSuccess: () => {
-                            notifications.show({
-                                message: t("modals.add.notifications.trackersUpdated"),
-                                color: "green",
-                            });
-                            currentIndex++;
-                            processNextLink();
-                        },
-                        onError: (error) => {
-                            console.error("Failed to add trackers:", error);
-                            notifications.show({
-                                title: t("modals.add.notifications.errorAddingTrackers"),
-                                message: String(error),
-                                color: "red",
-                            });
-                            currentIndex++;
-                            processNextLink();
-                        },
-                    },
-                );
+                    }).catch(() => {
+                        // useAddTorrent reports the error. Continue with the next link.
+                    });
+                } else {
+                    try {
+                        await trackerMutation.mutateAsync({ client, serverName, torrentId, trackers });
+                        notifications.show({
+                            message: t("modals.add.notifications.trackersUpdated"),
+                            color: "green",
+                        });
+                    } catch (error) {
+                        console.error("Failed to add trackers:", error);
+                        notifications.show({
+                            title: t("modals.add.notifications.errorAddingTrackers"),
+                            message: String(error),
+                            color: "red",
+                        });
+                    }
+                }
+            }
+
+            if (notificationId !== undefined) {
+                notifications.update({
+                    id: notificationId,
+                    message: t("modals.add.notifications.processedMagnetLinks", { count: total }),
+                    color: "blue",
+                    autoClose: true,
+                });
             }
         };
 
+        common.onAdd();
         common.props.location.addPath(common.props.location.path);
-
+        setMagnet("");
         close();
-        processNextLink();
-    }, [client, serverData, common, addMutation, mutateAddTrackers, close, magnet, t]);
+        void processQueue();
+    }, [links, client, serverName, serverData.torrents, common, addMutation, trackerMutation, close, interval, t]);
 
     const config = useContext(ConfigContext);
     const shouldOpen = !config.values.interface.skipAddDialog || typeof props.uri !== "string";
@@ -436,7 +379,20 @@ export function AddMagnet(props: AddCommonModalProps) {
                     minRows={6}
                     maxRows={25}
                 />
-                <AddCommon {...common.props} disabled={existingTorrent !== undefined} />
+                <AddCommon {...common.props} disabled={existingTorrent !== undefined}>
+                    {links.length > 1 && <Group gap="xs">
+                        <Text size="sm">{t("modals.add.linkInterval")}</Text>
+                        <NumberInput
+                            aria-label={t("modals.add.linkInterval")}
+                            w="5rem"
+                            min={0}
+                            allowNegative={false}
+                            allowDecimal={false}
+                            value={interval}
+                            onChange={setIntervalSeconds}
+                        />
+                    </Group>}
+                </AddCommon>
                 <Divider my="sm" />
                 <Group justify="center" gap="md">
                     <Button
@@ -549,7 +505,7 @@ export function AddTorrent(props: AddCommonModalProps) {
         return undefined;
     }, [serverData.torrents, torrentData]);
 
-    const { close } = props;
+    const { close, serverName } = props;
 
     useReadTorrents(props, torrentData, setTorrentData);
 
@@ -647,7 +603,7 @@ export function AddTorrent(props: AddCommonModalProps) {
             });
         }, [t]),
     );
-    const mutateAddTrackers = useTorrentAddTrackers();
+    const { mutate: mutateAddTrackers } = useTorrentAddTrackers();
 
     const client = useTransmissionClient();
 
@@ -660,6 +616,7 @@ export function AddTorrent(props: AddCommonModalProps) {
             for (const td of torrentData) {
                 addMutation.mutate({
                     client,
+                    serverName,
                     metainfo: td.metadata,
                     downloadDir: common.props.location.path,
                     labels: common.props.labels,
@@ -676,7 +633,7 @@ export function AddTorrent(props: AddCommonModalProps) {
             common.props.location.addPath(common.props.location.path);
         } else {
             mutateAddTrackers(
-                { torrentId: existingTorrent.id, trackers: torrentData[0].trackers },
+                { client, serverName, torrentId: existingTorrent.id, trackers: torrentData[0].trackers },
                 {
                     onSuccess: () => {
                         notifications.show({
@@ -693,7 +650,7 @@ export function AddTorrent(props: AddCommonModalProps) {
             );
         }
         modalClose();
-    }, [client, torrentData, torrentName, existingTorrent, modalClose, common, addMutation, fileTree, mutateAddTrackers, config, t]);
+    }, [client, serverName, torrentData, torrentName, existingTorrent, modalClose, common, addMutation, fileTree, mutateAddTrackers, config, t]);
 
     const shouldOpen = !config.values.interface.skipAddDialog && torrentData !== undefined;
     useEffect(() => {

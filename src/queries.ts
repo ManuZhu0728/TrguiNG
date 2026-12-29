@@ -309,23 +309,25 @@ function useInvalidatingTorrentAction<ActionParams>(mutationFn: (params: ActionP
     }).mutate;
 }
 
-export interface TorrentAddQueryParams extends TorrentAddParams {
+interface AddTarget {
     client: TransmissionClient,
+    serverName: string,
+}
+
+export interface TorrentAddQueryParams extends TorrentAddParams, AddTarget {
     canRename: boolean,
     name?: string,
     filePath?: string,
 }
 
 export function useAddTorrent(onSuccess: (response: unknown, vars: TorrentAddQueryParams) => void, onError: (e: Error) => void) {
-    const serverConfig = useContext(ServerConfigContext);
-
     return useMutation({
         mutationFn: async (params: TorrentAddQueryParams) => {
             return await params.client.torrentAdd(params);
         },
         onSuccess: (response: unknown, vars: TorrentAddQueryParams) => {
             onSuccess(response, vars);
-            void queryClient.invalidateQueries(TorrentKeys.all(serverConfig.name));
+            void queryClient.invalidateQueries(TorrentKeys.all(vars.serverName));
         },
         onError,
     });
@@ -365,12 +367,14 @@ export function useTorrentChangeDirectory() {
 }
 
 export function useTorrentAddTrackers() {
-    const client = useTransmissionClient();
-
-    return useInvalidatingTorrentAction(
-        async ({ torrentId, trackers }: { torrentId: number, trackers: string[] }) => {
+    return useMutation({
+        mutationFn: async ({ client, torrentId, trackers }: AddTarget & { torrentId: number, trackers: string[] }) => {
             await client.addTrackers(torrentId, trackers);
-        });
+        },
+        onSuccess: (_, { serverName }) => {
+            void queryClient.invalidateQueries(TorrentKeys.all(serverName));
+        },
+    });
 }
 
 export function useSession(enabled: boolean) {

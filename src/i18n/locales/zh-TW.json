@@ -289,6 +289,7 @@
             "switchServer": "切換伺服器",
             "link": "連結",
             "magnetLinks": "磁力連結，每行一個",
+            "linkInterval": "新增間隔（秒）",
             "add": "新增",
             "addTrackers": "新增 Tracker",
             "configureIndividually": "逐一設定",
@@ -311,6 +312,7 @@
                 "errorAddingTrackers": "新增 Tracker 出錯",
                 "errorRenamingTorrent": "重新命名種子失敗",
                 "processingMagnetLinks": "正在處理磁力連結（{{current}}/{{total}}）",
+                "nextLink": "已處理 {{current}}/{{total}}，{{seconds}} 秒後新增下一筆",
                 "processedMagnetLinks_other": "已處理 {{count}} 個磁力連結"
             }
         },
