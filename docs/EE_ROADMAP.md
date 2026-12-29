@@ -1,6 +1,6 @@
 # TrguiNG EE 开发路线图
 
-以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能进入 Beta2，第三阶段的三项进入 Beta3。第四阶段以 Beta4 为开发版本，正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
+以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能进入 Beta2，第三阶段的三项进入 Beta3，第四阶段的功能进入 Beta4。Beta5 集中修复试用和审阅中发现的问题。正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
 
 ## 优先级和分期
 
@@ -24,7 +24,7 @@
 
 ## 开发基线
 
-已发布的 [WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2) 和 [Beta3](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta3) 均基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。2026-12-29 再次核对上游后，`ee-next` 沿用此基线，开发构建为 `1.5.1-r2-beta4`。
+[WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2)、[Beta3](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta3) 和 [Beta4](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta4) 均基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`ee-next` 的 `1.5.1-r2-beta5` 沿用此基线。
 
 每次同步先核对 `upstream/master` 的增量，尤其是同一组件的改动。在 [ee-version.json](../ee-version.json) 记录合入的上游提交。保持 WebUI 优先，复用现有交互和[翻译机制](../src/i18n/README.md)。
 
@@ -58,11 +58,14 @@
 | 同时选 A、B，已无其他引用 | 两个任务均可连数据删除 |
 | 同名不同目录，或同目录但文件完全不同 | 不互相保护 |
 | 多文件任务只有一个文件与未选中任务重叠 | 保留整个任务的数据 |
+| A 包含 x、y，B 包含 y，C 包含 x，只选 A、B | C 仍引用 x，保留 A 的全部文件。为保留 y，也保留 B 的数据 |
+| 检查完成前取消，新增同路径任务后再次勾选 | 重新查询，按新的共享关系保留数据 |
 | 同批选中共享任务和独占任务 | 两组 ID 互不重复，动作与确认摘要一致 |
 | RPC 缺少文件清单或保存目录，无法排除其他引用 | 提示无法核实，整批保留数据 |
 | 尚未取得元数据的磁力任务返回空清单 | 保留该任务的数据，其他任务照常检查 |
 | 所选任务均保留数据 | 按钮显示「移除」，只发送 `delete-local-data=false` |
 | 取消确认框或未选中任务 | 不发删除请求。切换选项后取消不改变原偏好 |
+| 启用「记住选择」后按 `Shift+Delete` | 快捷键预选不改变偏好。明确取消勾选并确认后，普通删除默认保留数据 |
 
 参考 [jayzcoder 的删除选项](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/modals/remove.tsx#L63-L129)、[Transmission 删除接口](https://github.com/transmission/transmission/blob/4.0.6/docs/rpc-spec.md#L474-L479)及[特殊字符路径问题](https://github.com/openscopeproject/TrguiNG/pull/358)。老版按目录和种子名称计数，EE 要覆盖部分文件重合的情况。
 
@@ -70,7 +73,7 @@
 
 右键任务表头开启「关联任务数」，右键侧栏开启「辅种状态」。两项默认关闭。计数包含当前任务，独占为 1。点击数字或在常规详情中查看关联任务，可以看到任务名、主 Tracker、文件完全或部分重合，并跳转到对应任务。依据是当前实例的文件路径，计数与站点数、在线做种数无关。
 
-列表和侧栏共用[文件匹配逻辑](../src/torrentRelations.ts)。同一任务内的重复路径只计一次。部分任务缺少字段时，保留其余任务的统计并提示结果可能不完整。隐藏侧栏后，仅在「关联任务数」列可见、辅种筛选仍生效或关联详情打开时更新展示数据。选择保护性删除时单独刷新。
+列表和侧栏共用[文件匹配逻辑](../src/torrentRelations.ts)。同一任务内的重复路径只计一次。部分任务缺少字段时，已知共享数量显示为下限（如 `≥3`），无法确认独占的任务显示 `—`，不计入独占筛选。隐藏侧栏后，仅在「关联任务数」列可见、辅种筛选仍生效或关联详情打开时更新展示数据。选择保护性删除时单独刷新。
 
 **验收** A、B 的路径完全相同，C 只与它们共用一个文件，D 独占。前三项都显示 3，D 显示 1。可按共用或独占筛选，能从 A 跳到 B、C，未取得文件清单的任务不标为独占。参考[旧版用户需求 #66](https://github.com/jayzcoder/TrguiNG/issues/66)。
 
@@ -106,7 +109,7 @@
 
 [F7 弹窗](../src/components/modals/editlabels.tsx)多选默认「追加」，也可「移除」指定标签。明确选择「覆盖」后统一替换，留空会清空所选任务的标签。分别计算目标标签，跳过未变化项，相同结果合并提交。单选沿用原交互。
 
-**验收** 给「电影」和「剧集」两项追加「保种」，各自保留原分类。移除「保种」后恢复原样。只有明确选择覆盖时才统一标签。列表或辅种请求在编辑期间返回时，保留 F7 的模式和已输入的标签。
+**验收** 给「电影」和「剧集」两项追加「保种」，各自保留原分类。移除「保种」后恢复原样。只有明确选择覆盖时才统一标签。列表或辅种请求在编辑期间返回时，保留 F7 的模式和已输入的标签。若筛选后只剩一项，继续显示批量操作模式。没有选中任务时禁用保存。
 
 ## 第四阶段 · Tracker 管理与多链接添加（Beta4）
 
