@@ -23,6 +23,7 @@ import { Box, Flex, Menu } from "@mantine/core";
 import type { SessionInfo } from "rpc/client";
 import type { Torrent } from "rpc/torrent";
 import { ColorSchemeToggle, ShowVersion } from "components/miscbuttons";
+import { useFreeSpace } from "queries";
 import { ConfigContext, ServerConfigContext } from "config";
 import { useContextMenu } from "./contextmenu";
 import { MemoSectionsContextMenu, getSectionsMap } from "./sectionscontextmenu";
@@ -32,6 +33,7 @@ const { TAURI, appWindow } = await import(/* webpackChunkName: "taurishim" */"ta
 
 export interface StatusbarProps {
     session: SessionInfo | undefined,
+    updates: boolean,
     torrents: Torrent[],
     filteredTorrents: Torrent[],
     selectedTorrents: Set<number>,
@@ -39,7 +41,7 @@ export interface StatusbarProps {
     showMisc: boolean,
 }
 
-export function Statusbar({ session, torrents, filteredTorrents, selectedTorrents, hostname, showMisc }: StatusbarProps) {
+export function Statusbar({ session, updates, torrents, filteredTorrents, selectedTorrents, hostname, showMisc }: StatusbarProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
     const { t } = useTranslation();
@@ -60,7 +62,6 @@ export function Statusbar({ session, torrents, filteredTorrents, selectedTorrent
                     ? session["speed-limit-up"] as number
                     : -1
             : -1,
-        free: session?.["download-dir-free-space"] as number ?? 0,
     }), [session]);
 
     const [countSelected, sizeSelected, sizeDone, sizeLeft] = useMemo(() => {
@@ -77,6 +78,8 @@ export function Statusbar({ session, torrents, filteredTorrents, selectedTorrent
     const [showGlobalSpeeds, setShowGlobalSpeeds] = useState(config.values.interface.statusBarGlobalSpeeds);
     const [sections, setSections] = useState(config.values.interface.statusBarSections);
     const [sectionsMap, setSectionsMap] = useState(getSectionsMap(sections));
+    const showFreeSpace = sections[sectionsMap["Free space"]].visible;
+    const freeSpace = useFreeSpace(session, updates && showFreeSpace);
 
     useEffect(() => {
         config.values.interface.statusBarGlobalSpeeds = showGlobalSpeeds;
@@ -157,10 +160,14 @@ export function Statusbar({ session, torrents, filteredTorrents, selectedTorrent
                     </Box>
                     <span>{`${upRate}/s (${byteRateToHumanReadableStr(serverFields.upRateLimit * 1024)})`}</span>
                 </div>}
-            {sections[sectionsMap["Free space"]].visible
+            {showFreeSpace
                 && <div style={{ flex: "1 1 12%", order: sectionsMap["Free space"] }}>
                     <Box component="span" my="auto" mr="xs"><Icon.Hdd /></Box>
-                    <span>{t("statusbar.free", { size: bytesToHumanReadableStr(serverFields.free) })}</span>
+                    <span>
+                        {t("statusbar.free", {
+                            size: freeSpace === undefined ? t("version.unknown") : bytesToHumanReadableStr(freeSpace),
+                        })}
+                    </span>
                 </div>}
             {sections[sectionsMap.Total].visible
                 && <div style={{ flex: "1 1 12%", order: sectionsMap.Total }}>

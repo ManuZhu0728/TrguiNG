@@ -260,6 +260,12 @@ export class TransmissionClient {
         await this._sendRpc(request);
     }
 
+    async getFreeSpace(path: string): Promise<number | null> {
+        const response = await this._sendRpc({ method: "free-space", arguments: { path } });
+        const bytes = response.arguments?.["size-bytes"];
+        return typeof bytes === "number" && bytes >= 0 ? bytes : null;
+    }
+
     async getSessionStats(): Promise<SessionStatistics> {
         const request = {
             method: "session-stats",

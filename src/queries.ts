@@ -334,6 +334,21 @@ export function useSession(enabled: boolean) {
     });
 }
 
+export function useFreeSpace(session: SessionInfo | undefined, enabled: boolean) {
+    const server = useContext(ServerConfigContext);
+    const client = useTransmissionClient();
+    const path = session?.["download-dir"] as string ?? "";
+    const { data } = useQuery({
+        queryKey: [...SessionKeys.all(server.name), "free-space", path],
+        enabled: enabled && path !== "" && (session?.["rpc-version"] as number) >= 15,
+        refetchInterval: 1000 * server.intervals.session,
+        queryFn: async () => await client.getFreeSpace(path).catch(() => null),
+    });
+
+    const bytes = data ?? session?.["download-dir-free-space"];
+    return typeof bytes === "number" && bytes >= 0 ? bytes : undefined;
+}
+
 export function useSessionFull(enabled: boolean) {
     const serverConfig = useContext(ServerConfigContext);
     const client = useTransmissionClient();

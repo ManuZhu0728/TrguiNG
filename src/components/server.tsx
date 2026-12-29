@@ -272,6 +272,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
             <Box px="xs" className={classes.statusbarContainer}>
                 <Statusbar {...{
                     session,
+                    updates,
                     filteredTorrents,
                     selectedTorrents,
                     hostname,

@@ -200,6 +200,7 @@ export const SessionFields = [
     "alt-speed-down", // number: max global download speed (KBps)
     "alt-speed-enabled", // boolean: true means use the alt speeds
     "alt-speed-up", // number: max global upload speed (KBps)
+    "download-dir", // string: default path to download torrents
     "download-dir-free-space", // number: DEPRECATED Use the free-space method instead.
     "speed-limit-down-enabled", // boolean: true means enabled
     "speed-limit-down", // number: max global download speed (KBps)
@@ -223,7 +224,6 @@ export const SessionAllFields = [
     "config-dir", // string: location of transmission's configuration directory
     "default-trackers", // list of default trackers to use on public torrents
     "dht-enabled", // boolean: true means allow dht in public torrents
-    "download-dir", // string: default path to download torrents
     "download-queue-enabled", // boolean: if true, limit how many torrents can be downloaded at once
     "download-queue-size", // number: max number of torrents to download at once (see download-queue-enabled)
     "encryption", // string: required, preferred, tolerated
