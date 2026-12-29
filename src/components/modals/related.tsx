@@ -38,7 +38,7 @@ export function RelatedTorrentsModal(props: {
     function content() {
         if (props.checking) return t("relations.checking");
         if (relation === undefined) return t("relations.unavailable");
-        if (relation.sharedFiles.size === 0) return t("relations.exclusive");
+        if (relation.sharedFiles.size === 0) return props.relations?.incomplete ? t("relations.unavailable") : t("relations.exclusive");
 
         const related = torrents.filter((torrent) => relation.sharedFiles.has(torrent.id));
         return <Table>

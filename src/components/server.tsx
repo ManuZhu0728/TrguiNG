@@ -173,7 +173,8 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         if (!showCounts || relations === undefined) return list;
         return list?.map((torrent) => {
             const relation = relations.byId.get(torrent.id);
-            return relation === undefined ? torrent : { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
+            if (relation === undefined || (relations.incomplete && relation.sharedFiles.size === 0)) return torrent;
+            return { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
         });
     }, [list, relations, showCounts]);
 
@@ -221,7 +222,8 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         torrents: torrents ?? [],
         current: currentTorrent,
         showRelations,
-    }), [torrents, currentTorrent]);
+        relationsIncomplete: relations?.incomplete,
+    }), [torrents, currentTorrent, relations?.incomplete]);
 
     const locateTorrent = (torrent: Torrent) => {
         if (!currentFilters.every((f) => f.filter(torrent))) {

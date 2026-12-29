@@ -54,7 +54,7 @@ export function RemoveModal(props: RemoveModalProps) {
 
     const onDelete = () => {
         const settings = config.values.interface;
-        if (settings.deleteTorrentData === "remember selection" && !props.preselectDeleteData) {
+        if (settings.deleteTorrentData === "remember selection" && (!props.preselectDeleteData || mode !== "delete")) {
             settings.deleteTorrentDataSelection = mode === "delete";
         }
         const ids = Array.from(serverSelected);

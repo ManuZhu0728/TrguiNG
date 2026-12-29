@@ -298,18 +298,19 @@ function UploadRatioField(props: TableFieldProps) {
 
 function RelatedCountField({ torrent }: TableFieldProps) {
     const { t } = useTranslation();
-    const { showRelations } = useServerTorrentData();
+    const { showRelations, relationsIncomplete } = useServerTorrentData();
     return <Anchor
         component="button"
         size="inherit"
         c="inherit"
         underline="always"
-        title={t("relations.view")}
+        title={relationsIncomplete ? t("relations.incomplete") : t("relations.view")}
         onClick={(event) => {
             event.stopPropagation();
             showRelations(torrent.id);
         }}
     >
+        {relationsIncomplete && torrent.relatedCount !== undefined && "≥"}
         {torrent.relatedCount ?? "—"}
     </Anchor>;
 }

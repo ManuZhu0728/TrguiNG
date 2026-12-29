@@ -127,14 +127,14 @@ export class TransmissionClient {
         return null;
     }
 
-    async _sendRpc(data: Record<string, unknown>) {
+    async _sendRpc(data: Record<string, unknown>, signal?: AbortSignal) {
         const insecureParam = this.insecure ? "&insecure=true" : "";
         const url = this.url === ""
             ? "../rpc"
             : `${RUST_BACKEND}/${data.method === "torrent-get" ? "torrentget" : "post"}?url=${this.url}${insecureParam}`;
         const body = JSON.stringify(data);
         let response = await fetch(
-            url, { method: "POST", redirect: "manual", headers: this.headers, body });
+            url, { method: "POST", redirect: "manual", headers: this.headers, body, signal });
 
         if (response.status === 409) {
             const sid = response.headers.get("X-Transmission-Session-Id");
@@ -152,7 +152,7 @@ export class TransmissionClient {
             }
 
             response = await fetch(
-                url, { method: "POST", redirect: "manual", headers: this.headers, body });
+                url, { method: "POST", redirect: "manual", headers: this.headers, body, signal });
         }
 
         if (response.ok) {
@@ -181,13 +181,13 @@ export class TransmissionClient {
      * is then the list of removed ids. When `diff` is false, `removed` is
      * undefined. Diff mode is supported only by RPC protocol version 15+.
      */
-    async getTorrents(fields: TorrentAllFieldsType[], diff = false, ids?: number[]): Promise<[TorrentBase[], number[] | undefined]> {
+    async getTorrents(fields: TorrentAllFieldsType[], diff = false, ids?: number[], signal?: AbortSignal): Promise<[TorrentBase[], number[] | undefined]> {
         const request = {
             method: "torrent-get",
             arguments: { fields, ids: diff ? "recently-active" : ids },
         };
 
-        const response = await this._sendRpc(request);
+        const response = await this._sendRpc(request, signal);
 
         if (!isApiResponse(response)) {
             throw new ApiError(translate("rpc.invalidTorrents"));

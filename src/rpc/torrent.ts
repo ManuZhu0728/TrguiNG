@@ -136,6 +136,7 @@ export async function processTorrent(t: TorrentBase, lookupIps: boolean, ignored
 }
 
 export interface ServerTorrentData {
+    relationsIncomplete?: boolean,
     torrents: Torrent[],
     current: number | undefined,
     showRelations: (id: number) => void,

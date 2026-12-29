@@ -164,8 +164,8 @@ export function useTorrentRelations(enabled: boolean, torrents?: Torrent[]) {
         keepPreviousData: enabled && torrents !== undefined,
         retry: false,
         refetchOnWindowFocus: false,
-        queryFn: async () => {
-            const [data] = await client.getTorrents(["id", "name", "status", "downloadDir", "files"]);
+        queryFn: async ({ signal }) => {
+            const [data] = await client.getTorrents(["id", "name", "status", "downloadDir", "files"], false, undefined, signal);
             return getTorrentRelations(data);
         },
     });

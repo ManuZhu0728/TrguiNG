@@ -69,20 +69,27 @@ export function getTorrentRelations(torrents: TorrentBase[]): TorrentRelations {
 }
 
 export function planRemoval(selected: Set<number>, relations: TorrentRelations | undefined) {
-    const keepData: number[] = [];
-    const deleteData: number[] = [];
+    // An incomplete scan can hide a reference to any selected torrent.
+    const byId = relations?.incomplete ? undefined : relations?.byId;
+    const keep = new Set<number>();
     let unknown = 0;
     for (const id of selected) {
-        // A missing file list can hide a reference to any selected torrent.
-        const relation = relations?.incomplete ? undefined : relations?.byId.get(id);
+        const relation = byId?.get(id);
         if (relation === undefined) {
             unknown++;
-            keepData.push(id);
+            keep.add(id);
         } else if (Array.from(relation.sharedFiles.keys()).some((other) => !selected.has(other))) {
-            keepData.push(id);
-        } else {
-            deleteData.push(id);
+            keep.add(id);
         }
     }
-    return { keepData, deleteData, unknown };
+
+    // Deleting a second selected torrent must not remove part of a kept one.
+    // Set iteration also visits the owners added during this pass.
+    for (const id of keep) {
+        for (const other of byId?.get(id)?.sharedFiles.keys() ?? []) {
+            if (selected.has(other)) keep.add(other);
+        }
+    }
+    const deleteData = Array.from(selected).filter((id) => !keep.has(id));
+    return { keepData: Array.from(keep), deleteData, unknown };
 }
