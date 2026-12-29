@@ -18,7 +18,7 @@
 
 import { Buffer } from "buffer";
 
-import type { PriorityNumberType, SessionAllFieldsType, SessionStatistics, TorrentFieldsType } from "./transmission";
+import type { PriorityNumberType, SessionAllFieldsType, SessionStatistics, TorrentAllFieldsType } from "./transmission";
 import { SessionAllFields, SessionFields, TorrentAllFields } from "./transmission";
 import type { ServerConnection } from "../config";
 import type { BandwidthGroup, TorrentBase } from "./torrent";
@@ -181,7 +181,7 @@ export class TransmissionClient {
      * is then the list of removed ids. When `diff` is false, `removed` is
      * undefined. Diff mode is supported only by RPC protocol version 15+.
      */
-    async getTorrents(fields: TorrentFieldsType[], diff = false): Promise<[TorrentBase[], number[] | undefined]> {
+    async getTorrents(fields: TorrentAllFieldsType[], diff = false): Promise<[TorrentBase[], number[] | undefined]> {
         const request = {
             method: "torrent-get",
             arguments: diff ? { fields, ids: "recently-active" } : { fields },

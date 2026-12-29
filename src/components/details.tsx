@@ -18,6 +18,7 @@
 
 import React, { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Torrent, TrackerStats } from "../rpc/torrent";
+import { useServerTorrentData } from "../rpc/torrent";
 import { bytesToHumanReadableStr, ensurePathDelimiter, fileSystemSafeName, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "../trutil";
 import { FileTreeTable, useUnwantedFiles } from "./tables/filetreetable";
 import { PiecesCanvas } from "./piecescanvas";
@@ -235,6 +236,7 @@ const readonlyInputStyles = {
 function TorrentDetails(props: { torrent: Torrent }) {
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
+    const { showRelations } = useServerTorrentData();
 
     const fullPath = ensurePathDelimiter(props.torrent.downloadDir) + fileSystemSafeName(props.torrent.name);
 
@@ -292,6 +294,11 @@ function TorrentDetails(props: { torrent: Torrent }) {
                     />
                 </DetailItem>
                 <DetailItem name={t("details.torrent.labels")}><LabelsField {...props} fieldName="labels" /></DetailItem>
+                <DetailItem name={t("filters.sections.CrossSeed")}>
+                    <Anchor component="button" size="inherit" onClick={() => { showRelations(props.torrent.id); }}>
+                        {t("relations.view")}
+                    </Anchor>
+                </DetailItem>
             </Grid>
         </Container>
     );

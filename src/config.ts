@@ -71,7 +71,7 @@ export type TableName = typeof TableNames[number];
 
 export type SplitType = "vertical" | "horizontal" | "sidebar";
 
-const FilterSections = ["Status", "Directories", "Labels", "Trackers", "Errors"] as const;
+const FilterSections = ["Status", "Directories", "Labels", "Trackers", "Errors", "CrossSeed"] as const;
 export type FilterSectionName = typeof FilterSections[number];
 
 const StatusFilters = [
@@ -203,6 +203,7 @@ interface Settings {
 
 const DefaultColumnVisibility: Partial<Record<TableName, VisibilityState>> = {
     torrents: {
+        relatedCount: false,
         sizeWhenDone: false,
         leftUntilDone: false,
         downloadedEver: false,
@@ -288,7 +289,7 @@ const DefaultSettings: Settings = {
         },
         filterSections: FilterSections.map((section) => ({
             section,
-            visible: true,
+            visible: section !== "CrossSeed",
         })),
         statusFiltersVisibility: Object.fromEntries(
             StatusFilters.map((filterName) => [

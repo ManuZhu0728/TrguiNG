@@ -60,6 +60,7 @@
     },
     "filters": {
         "sections": {
+            "CrossSeed": "辅种状态",
             "Status": "状态",
             "Directories": "数据目录",
             "Labels": "标签",
@@ -164,6 +165,7 @@
     },
     "torrents": {
         "columns": {
+            "relatedCount": "关联任务数",
             "name": "名称",
             "totalSize": "大小",
             "sizeWhenDone": "待下载大小",
@@ -602,7 +604,19 @@
         "cancel": "取消",
         "errorMoving": "移动种子出错"
     },
+    "relations": {
+        "view": "查看关联任务",
+        "shared": "多任务共用数据",
+        "exclusive": "单任务独占数据",
+        "full": "完全重合",
+        "partial": "部分重合",
+        "checking": "正在检查文件路径…",
+        "unavailable": "无法确认文件关联"
+    },
     "remove": {
+        "deleteUnshared": "仅删除无其他任务引用的数据",
+        "summary": "移除 {{total}} 个任务，其中 {{keep}} 个保留数据，{{deleted}} 个同时删除数据。",
+        "unknown": "无法核实 {{total}} 个任务的文件引用，已计入保留数据的任务。",
         "title": "删除种子",
         "confirmation": "确定要删除以下种子吗？",
         "deleteData": "同时删除数据",

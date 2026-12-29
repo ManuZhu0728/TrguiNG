@@ -24,6 +24,7 @@ import type { SessionInfo, TorrentActionMethodsType, TorrentAddParams, Transmiss
 import { useTransmissionClient } from "rpc/client";
 import type { Torrent, TorrentBase } from "rpc/torrent";
 import { processTorrent } from "rpc/torrent";
+import { getTorrentRelations } from "torrentRelations";
 import type { TorrentMutableFieldsType, TorrentFieldsType, TorrentAllFieldsType } from "rpc/transmission";
 const { TAURI, appWindow } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
@@ -147,6 +148,29 @@ export function useTorrentList(enabled: boolean, fields: TorrentFieldsType[]) {
     });
 }
 
+export function useTorrentRelations(enabled: boolean, torrents?: Torrent[]) {
+    const server = useContext(ServerConfigContext);
+    const client = useTransmissionClient();
+    // The list only needs a new snapshot when paths or membership change.
+    // Removal always gets its own fresh snapshot, independent of the display.
+    const snapshot = useMemo(() => enabled
+        ? torrents?.map(({ id, name, downloadDir, pieceCount }) => [id, name, downloadDir, pieceCount]) ?? "remove"
+        : null, [enabled, torrents]);
+
+    return useQuery({
+        queryKey: [server.name, "relations", snapshot],
+        enabled,
+        cacheTime: 0,
+        keepPreviousData: enabled && torrents !== undefined,
+        retry: false,
+        refetchOnWindowFocus: false,
+        queryFn: async () => {
+            const [data] = await client.getTorrents(["id", "name", "status", "downloadDir", "files"]);
+            return getTorrentRelations(data);
+        },
+    });
+}
+
 export function useTorrentDetails(torrentId: number, enabled: boolean, lookupIps: boolean, disableRefetch?: boolean) {
     const serverConfig = useContext(ServerConfigContext);
     const client = useTransmissionClient();
@@ -242,6 +266,7 @@ export function useMutateTorrentPath() {
         onSuccess: (_, { torrentId, path, name }: TorrentPathMutationVariables) => {
             if (path.includes("/")) {
                 void queryClient.invalidateQueries(TorrentKeys.details(serverConfig.name, torrentId));
+                void queryClient.invalidateQueries([serverConfig.name, "relations"]);
             } else {
                 updateCachedTorrentFields(serverConfig.name, [torrentId], { name });
                 void queryClient.invalidateQueries(TorrentKeys.all(serverConfig.name));
@@ -285,11 +310,17 @@ export function useAddTorrent(onSuccess: (response: unknown, vars: TorrentAddQue
 
 export function useRemoveTorrents() {
     const client = useTransmissionClient();
+    const server = useContext(ServerConfigContext);
 
-    return useInvalidatingTorrentAction(
-        async ({ torrentIds, deleteData }: { torrentIds: number[], deleteData: boolean }) => {
-            await client.torrentRemove(torrentIds, deleteData);
-        });
+    return useMutation({
+        mutationFn: async ({ keepData, deleteData }: { keepData: number[], deleteData: number[] }) => {
+            if (keepData.length > 0) await client.torrentRemove(keepData, false);
+            if (deleteData.length > 0) await client.torrentRemove(deleteData, true);
+        },
+        onSettled: () => {
+            void queryClient.invalidateQueries([...TorrentKeys.all(server.name), "list"]);
+        },
+    }).mutate;
 }
 
 export function useTorrentAction() {

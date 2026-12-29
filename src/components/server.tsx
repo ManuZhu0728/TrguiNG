@@ -29,7 +29,8 @@ import { DefaultFilter, Filters } from "./filters";
 import { Statusbar } from "./statusbar";
 import { TorrentTable, useInitialTorrentRequiredFields } from "./tables/torrenttable";
 import { MemoizedToolbar } from "./toolbar";
-import { useSession, useTorrentList } from "queries";
+import { useSession, useTorrentList, useTorrentRelations } from "queries";
+import { RelatedTorrentsModal } from "./modals/related";
 import type { TorrentFieldsType } from "rpc/transmission";
 import type { ModalCallbacks } from "./modals/servermodals";
 import { MemoizedServerModals } from "./modals/servermodals";
@@ -120,6 +121,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
 
     const [currentFilters, setCurrentFilters] = useReducer(currentFiltersReducer, [{ id: "", filter: DefaultFilter }]);
 
+    const searchRef = useRef<HTMLInputElement>(null);
     const [searchTerms, setSearchTerms] = useState<string[]>([]);
     const searchFilter = useCallback((t: Torrent) => {
         const name = t.name.toLowerCase() as string;
@@ -146,7 +148,20 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         isError: sessionIsError,
         error: sessionError,
     } = useSession(updates);
-    const { data: torrents } = useTorrentList(updates, tableRequiredFields);
+    const { data: list } = useTorrentList(updates, tableRequiredFields);
+    const config = useContext(ConfigContext);
+    const [showRelationFilters, setShowRelationFilters] = useState(false);
+    const [relationId, showRelations] = useState<number>();
+    const showCounts = config.getTableColumnVisibility("torrents").relatedCount || showRelationFilters;
+    const { data: relations, isError: relationsError, isLoading: checking } = useTorrentRelations(
+        list !== undefined && (showCounts || relationId !== undefined), list);
+    const torrents = useMemo(() => {
+        if (!showCounts || relations === undefined) return list;
+        return list?.map((torrent) => {
+            const relation = relations.get(torrent.id);
+            return relation === undefined ? torrent : { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
+        });
+    }, [list, relations, showCounts]);
 
     const [currentTorrent, setCurrentTorrentInt] = useState<number>();
     const setCurrentTorrent = useCallback(
@@ -187,9 +202,22 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     const serverData = useMemo(() => ({
         torrents: torrents ?? [],
         current: currentTorrent,
+        showRelations,
     }), [torrents, currentTorrent]);
 
-    const config = useContext(ConfigContext);
+    const locateTorrent = (torrent: Torrent) => {
+        if (!currentFilters.every((f) => f.filter(torrent))) {
+            setCurrentFilters({ verb: "set", filter: { id: "", filter: DefaultFilter } });
+        }
+        if (!searchFilter(torrent)) {
+            if (searchRef.current != null) searchRef.current.value = "";
+            setSearchTerms([]);
+        }
+        setCurrentTorrentInt(torrent.id);
+        selectedReducer({ verb: "set", ids: [String(torrent.id)] });
+        showRelations(undefined);
+    };
+
     const serverConfig = useContext(ServerConfigContext);
 
     const [showFiltersPanel, { toggle: toggleFiltersPanel }] = useDisclosure(config.values.interface.showFiltersPanel);
@@ -208,6 +236,13 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     return <ServerContext data={serverData} selected={selectedTorrents} rpc={rpcVersion}>
         <Flex direction="column" className={classes.serverContainer}>
             <MemoizedServerModals ref={modals} {...{ runUpdates, tabsRef }} serverName={serverConfig.name} />
+            {relationId !== undefined && <RelatedTorrentsModal
+                torrentId={relationId}
+                relations={relations}
+                checking={checking}
+                locate={locateTorrent}
+                close={() => { showRelations(undefined); }}
+            />}
             {overlayVisible && <Overlay blur={10}>
                 <Flex
                     align="center"
@@ -232,6 +267,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
             </Overlay>}
             <Box p="sm" className={classes.toolbarContainer}>
                 <MemoizedToolbar
+                    searchRef={searchRef}
                     setSearchTerms={setSearchTerms}
                     modals={modals}
                     altSpeedMode={session?.["alt-speed-enabled"] as boolean ?? false}
@@ -252,6 +288,8 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                             currentFilters={currentFilters}
                             setCurrentFilters={setCurrentFilters}
                             selectAll={selectAllFiltered}
+                            onShowRelations={setShowRelationFilters}
+                            relationsError={relationsError}
                         />
                     </div>
                     : undefined}

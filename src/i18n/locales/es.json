@@ -60,6 +60,7 @@
     },
     "filters": {
         "sections": {
+            "CrossSeed": "Siembra cruzada",
             "Status": "Estado",
             "Directories": "Directorios",
             "Labels": "Etiquetas",
@@ -164,6 +165,7 @@
     },
     "torrents": {
         "columns": {
+            "relatedCount": "Torrents relacionados",
             "name": "Nombre",
             "totalSize": "Tamaño",
             "sizeWhenDone": "Tamaño a descargar",
@@ -624,7 +626,19 @@
         "cancel": "Cancelar",
         "errorMoving": "Error al mover los torrents"
     },
+    "relations": {
+        "view": "Ver torrents relacionados",
+        "shared": "Datos compartidos",
+        "exclusive": "Datos exclusivos",
+        "full": "Coincidencia total",
+        "partial": "Coincidencia parcial",
+        "checking": "Comprobando rutas de archivos…",
+        "unavailable": "No se pudo determinar si se comparten archivos"
+    },
     "remove": {
+        "deleteUnshared": "Eliminar los datos solo si ningún otro torrent los utiliza",
+        "summary": "Se eliminarán {{total}} torrents. Se conservarán los datos de {{keep}} y se borrarán los de {{deleted}}.",
+        "unknown": "Se conservarán los datos de {{total}} torrents que no se pudieron comprobar.",
         "title": "Quitar torrents",
         "confirmation": "¿Seguro que quieres quitar los siguientes torrents?",
         "deleteData": "Eliminar los datos del torrent",

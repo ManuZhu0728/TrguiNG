@@ -28,7 +28,7 @@ import { ProgressBar } from "../progressbar";
 import type { AccessorFn, CellContext } from "@tanstack/table-core";
 import type { TableSelectReducer } from "./common";
 import { EditableNameField, TrguiTable } from "./common";
-import { Badge, Box, Kbd, Menu, Text, useMantineTheme } from "@mantine/core";
+import { Anchor, Badge, Box, Kbd, Menu, Text, useMantineTheme } from "@mantine/core";
 import { ConfigContext, ServerConfigContext } from "config";
 import { StatusIconMap, Error as StatusIconError, Magnetizing, CompletedStopped } from "components/statusicons";
 import { useMutateTorrentPath, useSession, useTorrentAction } from "queries";
@@ -114,6 +114,13 @@ const AllFields: readonly TableField[] = [
         requiredFields: ["status", "sequential_download"],
     },
     { name: "addedDate", label: "Added on", component: DateField },
+    {
+        name: "id",
+        label: "Related torrents",
+        component: RelatedCountField,
+        columnId: "relatedCount",
+        accessorFn: (torrent) => torrent.relatedCount,
+    },
     {
         name: "peersSendingToUs",
         label: "Seeds",
@@ -287,6 +294,24 @@ function UploadRatioField(props: TableFieldProps) {
                     : (props.torrent.uploadedEver / props.torrent.downloadedEver).toFixed(2)}
         </div>
     );
+}
+
+function RelatedCountField({ torrent }: TableFieldProps) {
+    const { t } = useTranslation();
+    const { showRelations } = useServerTorrentData();
+    return <Anchor
+        component="button"
+        size="inherit"
+        c="inherit"
+        underline="always"
+        title={t("relations.view")}
+        onClick={(event) => {
+            event.stopPropagation();
+            showRelations(torrent.id);
+        }}
+    >
+        {torrent.relatedCount ?? "—"}
+    </Anchor>;
 }
 
 function SeedsField(props: TableFieldProps) {

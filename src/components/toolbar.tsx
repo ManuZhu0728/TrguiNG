@@ -20,7 +20,7 @@ import { ActionIcon, Button, Flex, Kbd, Menu, TextInput, useComputedColorScheme 
 import debounce from "lodash-es/debounce";
 import classes from "./toolbar.module.css";
 import clsx from "clsx";
-import React, { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as Icon from "react-bootstrap-icons";
 import PriorityIcon from "svg/icons/priority.svg";
 import type { PriorityNumberType } from "rpc/transmission";
@@ -61,6 +61,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(f
 });
 
 interface ToolbarProps {
+    searchRef: React.RefObject<HTMLInputElement>,
     setSearchTerms: (terms: string[]) => void,
     modals: React.RefObject<ModalCallbacks>,
     altSpeedMode: boolean,
@@ -199,12 +200,12 @@ function Toolbar(props: ToolbarProps) {
         ? t("toolbar.searchHint")
         : t("toolbar.searchPlaceholder", { hotkey: modKeyString() });
 
-    const searchRef = useRef<HTMLInputElement>(null);
+    const { searchRef } = props;
 
     const onSearchClear = useCallback(() => {
         if (searchRef.current != null) searchRef.current.value = "";
         props.setSearchTerms([]);
-    }, [props]);
+    }, [props, searchRef]);
 
     const handlers = useButtonHandlers(props, altSpeedMode, setAltSpeedMode);
 
@@ -217,7 +218,7 @@ function Toolbar(props: ToolbarProps) {
         return () => {
             hk.handlers.focusSearch = () => { };
         };
-    }, [hk, props.modals]);
+    }, [hk, props.modals, searchRef]);
 
     useHotkeys([
         ["mod + P", props.toggleMainSplit],

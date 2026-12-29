@@ -60,6 +60,7 @@
     },
     "filters": {
         "sections": {
+            "CrossSeed": "輔種狀態",
             "Status": "狀態",
             "Directories": "資料目錄",
             "Labels": "標籤",
@@ -164,6 +165,7 @@
     },
     "torrents": {
         "columns": {
+            "relatedCount": "關聯任務數",
             "name": "名稱",
             "totalSize": "大小",
             "sizeWhenDone": "待下載大小",
@@ -602,7 +604,19 @@
         "cancel": "取消",
         "errorMoving": "移動種子出錯"
     },
+    "relations": {
+        "view": "查看關聯任務",
+        "shared": "多個任務共用資料",
+        "exclusive": "單一任務獨占資料",
+        "full": "完全重疊",
+        "partial": "部分重疊",
+        "checking": "正在檢查檔案路徑…",
+        "unavailable": "無法確認檔案關聯"
+    },
     "remove": {
+        "deleteUnshared": "僅刪除未被其他任務使用的資料",
+        "summary": "移除 {{total}} 個任務，其中 {{keep}} 個保留資料，{{deleted}} 個一併刪除資料。",
+        "unknown": "無法確認 {{total}} 個任務的檔案關聯，已列入保留資料的任務。",
         "title": "移除種子",
         "confirmation": "確定要移除以下種子嗎？",
         "deleteData": "一併刪除資料",

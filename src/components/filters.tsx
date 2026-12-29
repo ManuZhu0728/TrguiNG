@@ -126,6 +126,11 @@ const statusFilters: StatusFilter[] = [
     },
 ];
 
+const relationFilters: NamedFilter[] = [
+    { name: "shared", filter: (t) => (t.relatedCount ?? 0) > 1, icon: Icon.Link45deg },
+    { name: "exclusive", filter: (t) => t.relatedCount === 1, icon: Icon.FileEarmark },
+];
+
 const noLabelsFilter: NamedFilter = {
     name: "<No labels>",
     filter: (t: Torrent) => t.labels?.length === 0,
@@ -145,6 +150,8 @@ interface WithCurrentFilters {
 interface FiltersProps extends WithCurrentFilters {
     torrents: Torrent[],
     selectAll: () => void,
+    onShowRelations: (visible: boolean) => void,
+    relationsError: boolean,
 }
 
 interface CommonFilterRowProps extends WithCurrentFilters {
@@ -464,7 +471,9 @@ function statCount(torrents: Torrent[]) {
     return { count, size };
 }
 
-export const Filters = React.memo(function Filters({ torrents, currentFilters, setCurrentFilters, selectAll }: FiltersProps) {
+export const Filters = React.memo(function Filters({
+    torrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError,
+}: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
     const [renderKey, forceRender] = useReducer((oldVal: number) => oldVal + 1, 0);
@@ -542,6 +551,10 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
             return sections;
         }, config.values.interface.filterSections);
     const [sectionsMap, setSectionsMap] = useState(getSectionsMap(sections));
+    const showRelations = sections[sectionsMap.CrossSeed].visible;
+    useEffect(() => {
+        onShowRelations(showRelations);
+    }, [onShowRelations, showRelations]);
     const [statusFiltersVisibility, setStatusFiltersVisibility] = useState(config.values.interface.statusFiltersVisibility);
     const [compactDirectories, setCompactDirectories] = useState(config.values.interface.compactDirectories);
     const [recursiveDirectories, setRecursiveDirectories] = useState(config.values.interface.recursiveDirectories);
@@ -694,6 +707,24 @@ export const Filters = React.memo(function Filters({ torrents, currentFilters, s
                             {...rowProps}
                         />;
                     }))}
+            </div>}
+            {showRelations && <div style={{ order: sectionsMap.CrossSeed }}>
+                <Divider
+                    mx="sm"
+                    mt="md"
+                    label={t("filters.sections.CrossSeed")}
+                    labelPosition="center"
+                />
+                {relationsError
+                    ? <Box px="xs">{t("relations.unavailable")}</Box>
+                    : relationFilters.map((f) => <FilterRow
+                        key={f.name}
+                        id={`relation-${f.name}`}
+                        filter={f}
+                        label={t(`relations.${f.name}`)}
+                        stats={statCount(torrents.filter(f.filter))}
+                        {...rowProps}
+                    />)}
             </div>}
             {sections[sectionsMap.Directories].visible && <div style={{ order: sectionsMap.Directories }}>
                 <Divider

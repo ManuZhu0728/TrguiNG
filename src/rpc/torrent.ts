@@ -29,6 +29,7 @@ export type TorrentBase = Partial<Record<TorrentAllFieldsType, any>>;
 export type TorrentFile = Record<TorrentFileFieldsType, any>;
 
 export interface Torrent extends TorrentBase {
+    relatedCount?: number,
     cachedError: string,
     cachedTrackerStatus: string,
     cachedTrackerDlCount: number,
@@ -141,11 +142,13 @@ export async function processTorrent(t: TorrentBase, lookupIps: boolean, ignored
 export interface ServerTorrentData {
     torrents: Torrent[],
     current: number | undefined,
+    showRelations: (id: number) => void,
 }
 
 export const ServerTorrentDataContext = React.createContext<ServerTorrentData>({
     torrents: [],
     current: undefined,
+    showRelations: () => { },
 });
 
 export function useServerTorrentData() {
