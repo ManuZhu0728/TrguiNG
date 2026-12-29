@@ -271,6 +271,28 @@ export function useMutateTorrent() {
     });
 }
 
+export function useReplaceTrackerHosts() {
+    const server = useContext(ServerConfigContext);
+    const client = useTransmissionClient();
+
+    return useMutation({
+        mutationFn: async (groups: Map<string, number[]>) => {
+            let failed = 0;
+            for (const [trackerList, ids] of groups) {
+                try {
+                    await client.setTorrents(ids, { trackerList });
+                } catch {
+                    failed += ids.length;
+                }
+            }
+            return failed;
+        },
+        onSettled: () => {
+            void queryClient.invalidateQueries(TorrentKeys.all(server.name));
+        },
+    });
+}
+
 export interface TorrentPathMutationVariables {
     client?: TransmissionClient,
     torrentId: number,
