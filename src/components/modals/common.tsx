@@ -185,11 +185,12 @@ export function TorrentLocation(props: LocationData) {
     const { data: session } = useSession(false);
     const defaultPath = props.allowDefault === true ? session?.["download-dir"] as string : undefined;
     const target = props.path || defaultPath || "";
-    const [directory] = useDebouncedValue(target, 300);
+    const [search, setSearch] = useState("");
+    const [debouncedPath] = useDebouncedValue(target, 300);
+    const directory = search === "" ? target : debouncedPath;
     const space = useFreeSpace(session, props.disabled !== true && directory === target, directory);
     const pending = directory !== target || space.loading;
 
-    const [search, setSearch] = useState("");
     const combobox = useCombobox({
         onDropdownClose: () => {
             combobox.resetSelectedOption();

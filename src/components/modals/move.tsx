@@ -18,7 +18,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Button, Checkbox, Divider, Group, Text } from "@mantine/core";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { ModalState } from "./common";
 import { HkModal, TorrentLocation, TorrentsNames, useTorrentLocation } from "./common";
 import { useTorrentChangeDirectory } from "queries";
@@ -66,8 +66,10 @@ export function MoveModal(props: ModalState) {
         return torrent?.downloadDir ?? "";
     }, [serverData.torrents, serverSelected]);
 
+    const wasOpened = useRef(false);
     useEffect(() => {
-        if (props.opened) setPath(calculateInitialLocation());
+        if (props.opened && !wasOpened.current) setPath(calculateInitialLocation());
+        wasOpened.current = props.opened;
     }, [props.opened, setPath, calculateInitialLocation]);
 
     return <>

@@ -429,7 +429,7 @@ export function useFreeSpace(session: SessionInfo | undefined, enabled: boolean,
     const bytes = data ?? (path === defaultPath ? session?.["download-dir-free-space"] : undefined);
     return {
         bytes: typeof bytes === "number" && bytes >= 0 ? bytes : undefined,
-        loading: isFetching && data === undefined,
+        loading: isFetching,
         unavailable: data === null,
     };
 }

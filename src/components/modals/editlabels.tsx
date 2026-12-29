@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Box, SegmentedControl, Text } from "@mantine/core";
 import type { ModalState } from "./common";
 import { SaveCancelModal, TorrentLabels, TorrentsNames } from "./common";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type TorrentMutationVariables, useMutateTorrent } from "queries";
 import { notifications } from "@mantine/notifications";
 import { type Torrent, useServerRpcVersion, useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
@@ -67,8 +67,10 @@ export function EditLabelsModal(props: ModalState) {
             : []);
     }, [selected]);
 
+    const wasOpened = useRef(false);
     useEffect(() => {
-        if (opened) changeMode(multiple ? "append" : "replace");
+        if (opened && !wasOpened.current) changeMode(multiple ? "append" : "replace");
+        wasOpened.current = opened;
     }, [changeMode, multiple, opened]);
 
     const { mutate } = useMutateTorrent();
