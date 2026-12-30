@@ -30,7 +30,7 @@ import {
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ContextMenu, useContextMenu } from "components/contextmenu";
-import type { TableName } from "config";
+import type { TableName, TableSettings } from "config";
 import { ConfigContext } from "config";
 import React, { memo, useReducer, useCallback, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import type { DropResult } from "react-beautiful-dnd";
@@ -54,6 +54,7 @@ function useTable<TData>(
     getRowId: (r: TData) => string,
     getSubRows?: (r: TData) => TData[],
     onVisibilityChange?: React.Dispatch<VisibilityState>,
+    temporarySettings?: TableSettings,
 ): [
         Table<TData>,
         VisibilityState,
@@ -66,31 +67,29 @@ function useTable<TData>(
     ] {
     const config = useContext(ConfigContext);
 
-    const [columnVisibility, setColumnVisibility] =
-        useState<VisibilityState>(config.getTableColumnVisibility(tablename));
-    const [columnOrder, setColumnOrder] =
-        useState<ColumnOrderState>(config.getTableColumnOrder(tablename));
-    const [columnSizing, setColumnSizing] =
-        useState<ColumnSizingState>(config.getTableColumnSizes(tablename));
-    const [sorting, setSorting] =
-        useState<SortingState>(config.getTableSortBy(tablename));
+    const settings = temporarySettings ?? config.values.interface.tables[tablename];
+    const persist = temporarySettings === undefined;
+    const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(settings.columnVisibility);
+    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(settings.columnOrder);
+    const [columnSizing, setColumnSizing] = useState<ColumnSizingState>(settings.columnSizes);
+    const [sorting, setSorting] = useState<SortingState>(settings.sortBy);
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const [rowsWithSelectedDescendants, setRowsWithSelectedDescendants] =
         useState<Set<string>>(new Set());
 
     useEffect(() => {
-        config.setTableColumnVisibility(tablename, columnVisibility);
+        if (persist) config.setTableColumnVisibility(tablename, columnVisibility);
         onVisibilityChange?.(columnVisibility);
-    }, [config, columnVisibility, onVisibilityChange, tablename]);
+    }, [config, columnVisibility, onVisibilityChange, persist, tablename]);
     useEffect(() => {
-        config.setTableColumnOrder(tablename, columnOrder);
-    }, [config, columnOrder, tablename]);
+        if (persist) config.setTableColumnOrder(tablename, columnOrder);
+    }, [config, columnOrder, persist, tablename]);
     useEffect(() => {
-        config.setTableColumnSizes(tablename, columnSizing);
-    }, [config, columnSizing, tablename]);
+        if (persist) config.setTableColumnSizes(tablename, columnSizing);
+    }, [config, columnSizing, persist, tablename]);
     useEffect(() => {
-        config.setTableSortBy(tablename, sorting);
-    }, [config, sorting, tablename]);
+        if (persist) config.setTableSortBy(tablename, sorting);
+    }, [config, sorting, persist, tablename]);
     useEffect(() => {
         setRowSelection(Object.fromEntries(selected.map((id) => [id, true])));
     }, [selected]);
@@ -168,46 +167,30 @@ function useSelectHandler<TData>(
     selectedReducer: TableSelectReducer,
     getRowId: (row: TData) => string,
     setCurrent?: (id: string) => void,
-): [number, (event: HIDEvent, index: number, lastIndex: number) => void] {
-    const [lastIndex, setLastIndex] = useState(-1);
+): (event: HIDEvent, index: number) => void {
+    const anchorId = useRef<string>();
 
-    const onRowClick = useCallback((event: HIDEvent, index: number, lastIndex: number) => {
+    return useCallback((event: HIDEvent, index: number) => {
         const rows = table.getRowModel().rows;
         if (index < 0 || index >= rows.length) return;
 
-        function genIds() {
-            const minIndex = Math.min(index, lastIndex);
-            const maxIndex = Math.max(index, lastIndex);
-            const ids = [];
-            for (let i = minIndex; i <= maxIndex; i++) {
-                ids.push(getRowId(rows[i].original));
-            }
-            return ids;
-        }
-
-        if (event.shiftKey && event.modKey && lastIndex !== -1) {
-            const ids = genIds();
-            selectedReducer({ verb: "add", ids });
-        } else if (event.shiftKey && lastIndex !== -1) {
-            const ids = genIds();
-            selectedReducer({ verb: "set", ids });
+        // Sorting and filtering can move the selection anchor or hide it entirely.
+        const anchor = event.shiftKey ? rows.findIndex((row) => row.id === anchorId.current) : -1;
+        if (anchor !== -1) {
+            const ids = rows.slice(Math.min(index, anchor), Math.max(index, anchor) + 1).map((row) => getRowId(row.original));
+            selectedReducer({ verb: event.modKey ? "add" : "set", ids });
         } else if (event.modKey) {
             selectedReducer({ verb: "toggle", ids: [getRowId(rows[index].original)] });
         } else if (!event.isRmb || !rows[index].getIsSelected()) {
             selectedReducer({ verb: "set", ids: [getRowId(rows[index].original)] });
         }
 
-        if (event.shiftKey) {
-            document.getSelection()?.removeAllRanges();
-        } else {
-            setLastIndex(index);
-        }
+        if (event.shiftKey) document.getSelection()?.removeAllRanges();
+        if (anchor === -1) anchorId.current = rows[index].id;
         if (setCurrent !== undefined) {
             setCurrent(getRowId(rows[index].original));
         }
     }, [getRowId, selectedReducer, setCurrent, table]);
-
-    return [lastIndex, onRowClick];
 }
 
 function useTableVirtualizer(count: number): [React.MutableRefObject<HTMLElement | null>, number, Virtualizer<HTMLElement, Element>] {
@@ -320,8 +303,7 @@ function TableRow<TData>(props: {
     expanded: boolean,
     index: number,
     start: number,
-    lastIndex: number,
-    onRowClick: (e: HIDEvent, i: number, li: number) => void,
+    onRowClick: (e: HIDEvent, i: number) => void,
     onRowDoubleClick?: (row: TData) => void,
     height: number,
     columnSizing: ColumnSizingState,
@@ -335,15 +317,15 @@ function TableRow<TData>(props: {
         }
     }, [propsDblClick, row.original]);
 
-    const { onRowClick, index, lastIndex } = props;
+    const { onRowClick, index } = props;
 
     const onMouseEvent = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
         onRowClick({
             modKey: eventHasModKey(e),
             shiftKey: e.shiftKey,
             isRmb: e.button === 2,
-        }, index, lastIndex);
-    }, [index, lastIndex, onRowClick]);
+        }, index);
+    }, [index, onRowClick]);
 
     const ref = useRef<HTMLDivElement>(null);
 
@@ -376,8 +358,8 @@ function TableRow<TData>(props: {
             modKey: eventHasModKey(e),
             shiftKey: e.shiftKey,
             isRmb: e.key === "ContextMenu",
-        }, newIndex, lastIndex);
-    }, [index, lastIndex, onRowClick]);
+        }, newIndex);
+    }, [index, onRowClick]);
 
     return (
         <div
@@ -521,6 +503,8 @@ export interface TrguiTableRef {
 
 export function TrguiTable<TData>(props: {
     tablename: TableName,
+    temporarySettings?: TableSettings,
+    emptyMessage?: React.ReactNode,
     tableRef?: React.MutableRefObject<TrguiTableRef | undefined>,
     columns: Array<ColumnDef<TData, unknown>>,
     data: TData[],
@@ -534,7 +518,8 @@ export function TrguiTable<TData>(props: {
     scrollToRow?: { id: string },
 }) {
     const [table, columnVisibility, setColumnVisibility, columnOrder, setColumnOrder, columnSizing, sorting, rowsWithSelectedDescendants] =
-        useTable(props.tablename, props.columns, props.data, props.selected, props.getRowId, props.getSubRows, props.onVisibilityChange);
+        useTable(props.tablename, props.columns, props.data, props.selected, props.getRowId,
+            props.getSubRows, props.onVisibilityChange, props.temporarySettings);
 
     if (props.tableRef !== undefined) {
         props.tableRef.current = {
@@ -542,7 +527,7 @@ export function TrguiTable<TData>(props: {
         };
     }
 
-    const [lastIndex, onRowClick] = useSelectHandler(
+    const onRowClick = useSelectHandler(
         table, props.selectedReducer, props.getRowId, props.setCurrent);
 
     const [parentRef, rowHeight, virtualizer] = useTableVirtualizer(table.getRowModel().rows.length);
@@ -596,6 +581,7 @@ export function TrguiTable<TData>(props: {
                 onScroll={syncHeaderScroll}
                 tabIndex={-1}
             >
+                {props.emptyMessage}
                 <div
                     className="torrent-table"
                     style={{ height: `${virtualizer.getTotalSize()}px`, width: `${width}px` }}
@@ -614,7 +600,6 @@ export function TrguiTable<TData>(props: {
                                     descendantSelected: rowsWithSelectedDescendants.has(row.id),
                                     expanded: row.getIsExpanded(),
                                     index: virtualRow.index,
-                                    lastIndex,
                                     start: virtualRow.start,
                                     onRowClick,
                                     onRowDoubleClick: props.onRowDoubleClick,

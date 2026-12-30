@@ -612,6 +612,15 @@
         "errorMoving": "移動種子出錯"
     },
     "relations": {
+        "title": "關聯任務",
+        "all": "全部關聯任務",
+        "back": "返回來源任務",
+        "exit": "離開關聯篩選",
+        "overlap": "重疊情況",
+        "sharedFiles": "共用檔案數",
+        "missing": "來源任務已移除",
+        "none": "沒有與此任務共用檔案的其他任務",
+        "noMatches": "沒有符合目前篩選條件的關聯任務",
         "view": "查看關聯任務",
         "shared": "多個任務共用資料",
         "exclusive": "單一任務獨占資料",

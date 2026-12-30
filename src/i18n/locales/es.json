@@ -634,6 +634,15 @@
         "errorMoving": "Error al mover los torrents"
     },
     "relations": {
+        "title": "Torrents relacionados",
+        "all": "Todos los relacionados",
+        "back": "Volver al torrent de origen",
+        "exit": "Salir de la vista de relacionados",
+        "overlap": "Coincidencia",
+        "sharedFiles": "Archivos comunes",
+        "missing": "Se eliminó el torrent de origen",
+        "none": "Ningún otro torrent comparte archivos con este",
+        "noMatches": "Ningún torrent relacionado coincide con los filtros actuales",
         "view": "Ver torrents relacionados",
         "shared": "Datos compartidos",
         "exclusive": "Datos exclusivos",

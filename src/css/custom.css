@@ -138,6 +138,40 @@ svg:not(:root) {
     gap: var(--mantine-spacing-sm);
 }
 
+.related-filters {
+    container-type: inline-size;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-bottom: var(--mantine-spacing-sm);
+    background: var(--body-bg-color, var(--mantine-color-body));
+}
+
+@container (max-width: 16rem) {
+    .related-filters .filter-stats {
+        display: none;
+    }
+}
+
+@container (max-width: 11rem) {
+    .related-filters .icon-container {
+        display: none;
+    }
+}
+
+.relation-source {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-sm);
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.relation-source:hover {
+    color: var(--mantine-primary-color-filled);
+}
+
 @container (max-width: 22rem) {
     .filter-stats {
         flex-direction: column;

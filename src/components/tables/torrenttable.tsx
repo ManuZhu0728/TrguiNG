@@ -509,6 +509,8 @@ export function useInitialTorrentRequiredFields() {
 export function TorrentTable(props: {
     modals: React.RefObject<ModalCallbacks>,
     torrents: Torrent[],
+    relationSourceId?: number,
+    emptyMessage?: React.ReactNode,
     setCurrentTorrent: (id: string) => void,
     selectedTorrents: Set<number>,
     selectedReducer: TableSelectReducer,
@@ -518,7 +520,36 @@ export function TorrentTable(props: {
     const { t } = useTranslation();
     const serverConfig = useContext(ServerConfigContext);
 
-    const columns = useMemo(() => buildColumns(t), [t]);
+    const config = useContext(ConfigContext);
+    const related = props.relationSourceId !== undefined;
+    const columns = useMemo(() => {
+        const columns = buildColumns(t);
+        if (related) columns.push({
+            id: "overlap",
+            header: t("relations.overlap"),
+            accessorFn: (torrent) => torrent.overlap,
+            cell: ({ row }) => <div>{t(row.original.overlap === "full" ? "relations.full" : "relations.partial")}</div>,
+            size: 112,
+        }, {
+            accessorKey: "sharedFileCount",
+            header: t("relations.sharedFiles"),
+            size: 106,
+        });
+        return columns;
+    }, [t, related]);
+
+    // Keep the user's main table layout intact when sorting or resizing the related list.
+    const temporarySettings = useMemo(() => {
+        if (!related) return undefined;
+        const saved = config.values.interface.tables.torrents;
+        const first = ["name", "tracker", "overlap", "sharedFileCount", "relatedCount"];
+        return {
+            ...saved,
+            columnOrder: [...first, ...saved.columnOrder.filter((id) => !first.includes(id))],
+            columnVisibility: { ...saved.columnVisibility, tracker: true, relatedCount: true },
+            columnSizes: { name: 380, ...saved.columnSizes },
+        };
+    }, [config, related]);
 
     const getRowId = useCallback((torrent: Torrent) => String(torrent.id), []);
 
@@ -562,18 +593,20 @@ export function TorrentTable(props: {
                 modals={props.modals}
                 onRowDoubleClick={onRowDoubleClick}
             />
-            <TrguiTable<Torrent> {...{
-                tablename: "torrents",
-                columns,
-                data: props.torrents,
-                getRowId,
-                selected,
-                selectedReducer: props.selectedReducer,
-                setCurrent: props.setCurrentTorrent,
-                onVisibilityChange,
-                onRowDoubleClick,
-                scrollToRow: props.scrollToRow,
-            }}
+            <TrguiTable<Torrent>
+                key={props.relationSourceId ?? "all"}
+                tablename="torrents"
+                temporarySettings={temporarySettings}
+                emptyMessage={props.emptyMessage}
+                columns={columns}
+                data={props.torrents}
+                getRowId={getRowId}
+                selected={selected}
+                selectedReducer={props.selectedReducer}
+                setCurrent={props.setCurrentTorrent}
+                onVisibilityChange={onVisibilityChange}
+                onRowDoubleClick={onRowDoubleClick}
+                scrollToRow={props.scrollToRow}
             />
         </Box>
     );

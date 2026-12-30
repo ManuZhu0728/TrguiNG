@@ -59,7 +59,7 @@ export interface SortByConfig {
     desc: boolean,
 }
 
-interface TableSettings {
+export interface TableSettings {
     columnVisibility: Record<string, boolean>,
     columnOrder: string[],
     columnSizes: Record<string, number>,

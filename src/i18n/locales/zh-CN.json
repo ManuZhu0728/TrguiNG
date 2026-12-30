@@ -612,6 +612,15 @@
         "errorMoving": "移动种子出错"
     },
     "relations": {
+        "title": "关联任务",
+        "all": "全部关联任务",
+        "back": "返回来源任务",
+        "exit": "退出关联筛选",
+        "overlap": "重合情况",
+        "sharedFiles": "共用文件数",
+        "missing": "来源任务已移除",
+        "none": "没有与此任务共用文件的其他任务",
+        "noMatches": "没有符合当前筛选条件的关联任务",
         "view": "查看关联任务",
         "shared": "多任务共用数据",
         "exclusive": "单任务独占数据",

@@ -17,7 +17,6 @@
  */
 
 import { ActionIcon, Button, Flex, Kbd, Menu, TextInput, useComputedColorScheme } from "@mantine/core";
-import debounce from "lodash-es/debounce";
 import classes from "./toolbar.module.css";
 import clsx from "clsx";
 import React, { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -62,7 +61,7 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(f
 
 interface ToolbarProps {
     searchRef: React.RefObject<HTMLInputElement>,
-    setSearchTerms: (terms: string[]) => void,
+    onSearch: (text: string) => void,
     modals: React.RefObject<ModalCallbacks>,
     altSpeedMode: boolean,
     extra?: React.ReactNode,
@@ -177,23 +176,11 @@ function Toolbar(props: ToolbarProps) {
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
 
-    const debouncedSetSearchTerms = useMemo(
-        () => debounce(props.setSearchTerms, 500, { trailing: true, leading: false }),
-        [props.setSearchTerms]);
-
     const [altSpeedMode, setAltSpeedMode] = useState<boolean>();
 
     useEffect(() => {
         if (props.altSpeedMode !== undefined) setAltSpeedMode(props.altSpeedMode);
     }, [props.altSpeedMode]);
-
-    const onSearchInput = useCallback((e: React.FormEvent<HTMLInputElement>) => {
-        debouncedSetSearchTerms(
-            e.currentTarget.value
-                .split(" ")
-                .map((s) => s.trim().toLowerCase())
-                .filter((s) => s !== ""));
-    }, [debouncedSetSearchTerms]);
 
     const [searchFocused, setSearchFocused] = useState(false);
     const searchPlaceholder = searchFocused
@@ -201,12 +188,6 @@ function Toolbar(props: ToolbarProps) {
         : t("toolbar.searchPlaceholder", { hotkey: modKeyString() });
 
     const { searchRef } = props;
-
-    const onSearchClear = useCallback(() => {
-        debouncedSetSearchTerms.cancel();
-        if (searchRef.current != null) searchRef.current.value = "";
-        props.setSearchTerms([]);
-    }, [debouncedSetSearchTerms, props, searchRef]);
 
     const handlers = useButtonHandlers(props, altSpeedMode, setAltSpeedMode);
 
@@ -380,10 +361,14 @@ function Toolbar(props: ToolbarProps) {
                 leftSection={<Icon.Search size="1rem" />}
                 placeholder={searchPlaceholder}
                 title={t("toolbar.searchHint")}
-                rightSection={<ActionIcon variant="subtle" onClick={onSearchClear} title={t("toolbar.clearSearch")}>
+                rightSection={<ActionIcon
+                    variant="subtle"
+                    onClick={() => { props.onSearch(""); }}
+                    title={t("toolbar.clearSearch")}
+                >
                     <Icon.XLg size="1rem" color="var(--mantine-color-red-6)" />
                 </ActionIcon>}
-                onInput={onSearchInput}
+                onInput={(event) => { props.onSearch(event.currentTarget.value); }}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setSearchFocused(false)}
                 styles={{ root: { flexGrow: 1 }, input: { height: "auto" } }}

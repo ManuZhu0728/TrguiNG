@@ -30,6 +30,8 @@ export type TorrentFile = Record<TorrentFileFieldsType, any>;
 
 export interface Torrent extends TorrentBase {
     relatedCount?: number,
+    overlap?: "full" | "partial",
+    sharedFileCount?: number,
     cachedError: string,
     cachedTrackerStatus: string,
     cachedTrackerDlCount: number,
