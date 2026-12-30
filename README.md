@@ -40,6 +40,7 @@
 > * In Beta4, the sidebar groups results by primary tracker and shows each group’s torrent count and upload speed. You can narrow the results by name, path or label.
 > * On RPC 17 or later, select torrents and open **Trackers** to preview a domain replacement. When adding several magnet links or URLs, you can set a delay between submissions. The default is zero.
 > * In Beta5, reopening the shared-file check starts a fresh scan. If a torrent needs to keep its data, other selected torrents that share its files also keep their data. When file lists are incomplete, **≥3** means at least three related torrents and **—** means the count is unknown.
+> * In Beta6, click the related torrent count to open the other torrents in the main list. Filter by full or partial overlap in the sidebar, or sort by shared file count. Click **×** to restore your previous search and filters.
 >
 > **中文**
 >
@@ -54,6 +55,7 @@
 > * Beta4 侧栏按主 Tracker 汇总当前结果的任务数和上传速度，可配合名称、路径、标签搜索使用。
 > * RPC 17 及以上可多选任务，右键打开 **Tracker**，预览并替换域名。批量添加磁力链接或 URL 时可设置提交间隔，默认不等待。
 > * Beta5 每次勾选保护性删除都会重新检查。若某个任务需要保留数据，同批选中且与它共享文件的任务也会保留数据。文件清单不完整时，**≥3** 表示至少有 3 个关联任务，**—** 表示数量未知。
+> * Beta6 点击**关联任务数**，可在主列表查看与当前任务共用文件的其他任务。侧栏可筛选**完全重合**或**部分重合**，列表可按**共用文件数**排序。点击 **×** 恢复原来的搜索和筛选。
 >
 > </details>
 >
