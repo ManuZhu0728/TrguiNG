@@ -16,7 +16,7 @@
         "altSpeedOn": "开启备用带宽模式 (F8)",
         "altSpeedOff": "关闭备用带宽模式 (F8)",
         "searchPlaceholder": "搜索 ({{hotkey}} + F)",
-        "searchHint": "名称  path:路径  label:标签  tracker:域名  error:错误信息",
+        "searchHint": "名称  path:路径  label:标签",
         "clearSearch": "清空",
         "layoutMenu": "布局",
         "changeLayout": "切换布局",

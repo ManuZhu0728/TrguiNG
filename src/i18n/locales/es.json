@@ -16,7 +16,7 @@
         "altSpeedOn": "Activar el modo de ancho de banda alternativo (F8)",
         "altSpeedOff": "Desactivar el modo de ancho de banda alternativo (F8)",
         "searchPlaceholder": "buscar ({{hotkey}} + f)",
-        "searchHint": "Nombre  path:ruta  label:etiqueta  tracker:dominio  error:mensaje",
+        "searchHint": "Nombre  path:ruta  label:etiqueta",
         "clearSearch": "Borrar",
         "layoutMenu": "Diseño",
         "changeLayout": "Cambiar diseño",

@@ -92,7 +92,7 @@ function getTrackerDlCount(torrent: TorrentBase): number {
     return counts.reduce((total, current) => total + Math.max(current, 0), 0);
 }
 
-export function trackerHost(tracker: TrackerStats) {
+function trackerHost(tracker: TrackerStats) {
     return (tracker.host as string).replace(/^[a-z]+:\/\//i, "").replace(/:\d+$/, "");
 }
 

@@ -13,7 +13,7 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 | 选中数量（[#16](https://github.com/ManuZhu0728/TrguiNG/issues/16)、[#10](https://github.com/ManuZhu0728/TrguiNG/issues/10) 评论） | 分组有 100 个任务，搜索后只剩 3 个。双击全选后，状态栏的数量和体积、确认框及实际操作都对应这 3 个任务。 |
 | 剩余空间（[#11](https://github.com/ManuZhu0728/TrguiNG/issues/11)） | 用 `free-space` 查询默认下载目录，取不到有效值时再读旧字段。两者均无有效值时显示“未知”，真实的零显示 `0 B`。 |
 
-第一阶段保持现有删除行为。第二阶段（Beta2）在同一 Transmission 实例内加入共享数据删除保护和辅种关系展示，同时支持批量复制及暂停状态细分。第三阶段（Beta3）处理目录选择、批量拖入和标签整理。第四阶段（Beta4）加入域名和错误搜索、主 Tracker 分组统计、按域名替换 Tracker 及多链接添加间隔。登录表单改造暂缓。
+第一阶段保持现有删除行为。第二阶段（Beta2）在同一 Transmission 实例内加入共享数据删除保护和辅种关系展示，同时支持批量复制及暂停状态细分。第三阶段（Beta3）处理目录选择、批量拖入和标签整理。第四阶段（Beta4）加入主 Tracker 分组统计、按域名替换 Tracker 及多链接添加间隔。登录表单改造暂缓。
 
 ## 版本号
 

@@ -21,11 +21,11 @@ import classes from "./server.module.css";
 import React, { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SplitType } from "../config";
 import { ConfigContext, ServerConfigContext } from "../config";
-import type { ServerTorrentData, Torrent, TrackerStats } from "../rpc/torrent";
-import { ServerRpcVersionContext, ServerSelectedTorrentsContext, ServerTorrentDataContext, trackerHost } from "../rpc/torrent";
+import type { ServerTorrentData, Torrent } from "../rpc/torrent";
+import { ServerRpcVersionContext, ServerSelectedTorrentsContext, ServerTorrentDataContext } from "../rpc/torrent";
 import { MemoizedDetails } from "./details";
 import type { TorrentFilter } from "./filters";
-import { DefaultFilter, Filters, hasTorrentError, isTrackerFilter } from "./filters";
+import { DefaultFilter, Filters, isTrackerFilter } from "./filters";
 import { Statusbar } from "./statusbar";
 import { TorrentTable, useInitialTorrentRequiredFields } from "./tables/torrenttable";
 import { MemoizedToolbar } from "./toolbar";
@@ -138,13 +138,6 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                 if (!path.includes(term.slice(5))) return false;
             } else if (term.startsWith("label:") || term.startsWith("label=")) {
                 if (!labels.includes(term.slice(6))) return false;
-            } else if (term.startsWith("tracker:") || term.startsWith("tracker=")) {
-                const domain = term.slice(8);
-                if (!t.trackerStats.some((tracker: TrackerStats) => trackerHost(tracker).toLowerCase().includes(domain))) return false;
-            } else if (term.startsWith("error:") || term.startsWith("error=")) {
-                if (!hasTorrentError(t)) return false;
-                const message = t.cachedError || t.errorString as string;
-                if (!message.toLowerCase().includes(term.slice(6))) return false;
             } else if (!name.includes(term)) return false;
         }
         return true;

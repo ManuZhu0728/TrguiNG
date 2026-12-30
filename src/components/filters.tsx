@@ -57,10 +57,6 @@ function isCompleted(t: Torrent) {
         || (t.sizeWhenDone > 0 && Math.max(t.sizeWhenDone - t.haveValid, 0) === 0);
 }
 
-export function hasTorrentError(t: Torrent) {
-    return t.error !== 0 || t.cachedError !== "";
-}
-
 const statusFilters: StatusFilter[] = [
     {
         name: "All Torrents",
@@ -116,7 +112,7 @@ const statusFilters: StatusFilter[] = [
     },
     {
         name: "Error",
-        filter: hasTorrentError,
+        filter: (t: Torrent) => t.error !== 0 || t.cachedError !== "",
         icon: StatusIcons.Error,
     },
     {
