@@ -253,15 +253,16 @@ interface CommonFilterRowProps extends WithCurrentFilters {
     onDoubleClick?: React.MouseEventHandler,
 }
 
-interface FilterRowProps extends CommonFilterRowProps {
+interface FilterStats {
+    count: number,
+    size: number,
+    rateUpload?: number,
+}
+
+interface FilterRowProps extends CommonFilterRowProps, FilterStats {
     filter: NamedFilter,
     label?: string,
     indented?: boolean,
-    stats: {
-        count: number,
-        size: number,
-        rateUpload?: number,
-    },
 }
 
 function focusNextFilter(element: HTMLElement, next: boolean) {
@@ -330,11 +331,11 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
         <div title={props.label ?? props.filter.name} style={{ flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
             {props.label ?? props.filter.name}
         </div>
-        <div style={{ flexShrink: 0 }}>{`(${props.stats.count})`}</div>
-        {(props.showSizes || props.stats.rateUpload !== undefined) && <div className="filter-stats">
-            {props.stats.rateUpload !== undefined
-                ? `↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`
-                : `[${bytesToHumanReadableStr(props.stats.size, 1)}]`}
+        <div style={{ flexShrink: 0 }}>{`(${props.count})`}</div>
+        {(props.showSizes || props.rateUpload !== undefined) && <div className="filter-stats">
+            {props.rateUpload !== undefined
+                ? `↑ ${byteRateToHumanReadableStr(props.rateUpload)}`
+                : `[${bytesToHumanReadableStr(props.size, 1)}]`}
         </div>}
     </Flex>;
 });
@@ -367,6 +368,7 @@ const TrackerFilterRow = React.memo(function TrackerFilterRow(props: Omit<Filter
 
 interface DirFilterRowProps extends CommonFilterRowProps {
     dir: Directory,
+    expanded: boolean,
     expandedReducer: ({ verb, value }: { verb: "add" | "remove", value: string }) => void,
 }
 
@@ -384,23 +386,19 @@ function DirFilterRow(props: DirFilterRowProps) {
 
     const onExpand = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
-        props.dir.expanded = true;
         props.expandedReducer({ verb: "add", value: props.dir.path });
     }, [props]);
     const onCollapse = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
-        props.dir.expanded = false;
         props.expandedReducer({ verb: "remove", value: props.dir.path });
     }, [props]);
 
     const expandable = props.dir.subdirs.size > 0;
 
     const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>) => {
-        if (expandable && !props.dir.expanded && event.key === "ArrowRight") {
-            props.dir.expanded = true;
+        if (expandable && !props.expanded && event.key === "ArrowRight") {
             props.expandedReducer({ verb: "add", value: props.dir.path });
-        } else if (expandable && props.dir.expanded && event.key === "ArrowLeft") {
-            props.dir.expanded = false;
+        } else if (expandable && props.expanded && event.key === "ArrowLeft") {
             props.expandedReducer({ verb: "remove", value: props.dir.path });
         } else {
             filterOnKeyDown(event);
@@ -439,7 +437,7 @@ function DirFilterRow(props: DirFilterRowProps) {
         >
             <div className="icon-container" onDoubleClick={expandable ? (e) => { e.stopPropagation(); } : undefined}>
                 {expandable
-                    ? props.dir.expanded
+                    ? props.expanded
                         ? <Icon.DashSquare size="1.1rem" onClick={onCollapse} style={{ cursor: "pointer" }} />
                         : <Icon.PlusSquare size="1.1rem" onClick={onExpand} style={{ cursor: "pointer" }} />
                     : <Icon.Folder size="1.1rem" />}
@@ -471,7 +469,6 @@ interface Directory {
     name: string,
     path: string,
     subdirs: Map<string, Directory>,
-    expanded: boolean,
     count: number,
     recursiveCount: number,
     size: number,
@@ -482,42 +479,58 @@ const DefaultRoot: Directory = {
     name: "",
     path: "",
     subdirs: new Map(),
-    expanded: true,
     count: 0,
     recursiveCount: 0,
     size: 0,
     level: -1,
 };
 
-function buildDirTree(pathsAndSizes: Array<[string, number]>, expanded: string[], compactDirectories: boolean): Directory {
-    const root: Directory = { ...DefaultRoot, subdirs: new Map() };
+function sortDirectoryEntries(torrents: Torrent[]) {
+    const entries = new Map<string, { path: string, count: number, size: number, key: string }>();
+    for (const torrent of torrents) {
+        const path = torrent.downloadDir as string;
+        const size = torrent.sizeWhenDone as number;
+        // Directories appear in the order of their first sorted [path, size] entry.
+        const key = [path, size].join();
+        const entry = entries.get(path);
+        if (entry === undefined) {
+            entries.set(path, { path, count: 1, size, key });
+        } else {
+            entry.count++;
+            entry.size += size;
+            if (key < entry.key) entry.key = key;
+        }
+    }
+    return Array.from(entries.values()).sort((a, b) => a.key < b.key ? -1 : Number(a.key > b.key));
+}
 
-    pathsAndSizes.forEach(([path, size]) => {
-        const parts = path.split("/");
+function buildDirTree(entries: ReturnType<typeof sortDirectoryEntries>, compactDirectories: boolean): Directory {
+    const root: Directory = { ...DefaultRoot, subdirs: new Map() };
+    for (const { path, size, count } of entries) {
         let dir = root;
         let currentPath = "";
-        for (const part of parts) {
-            currentPath = currentPath + part + "/";
+        for (const part of path.split("/")) {
+            currentPath += part + "/";
             if (part === "") continue;
-            if (!dir.subdirs.has(part)) {
-                dir.subdirs.set(part, {
+            let child = dir.subdirs.get(part);
+            if (child === undefined) {
+                child = {
                     name: part,
                     path: currentPath,
                     subdirs: new Map(),
-                    expanded: expanded.includes(currentPath),
                     count: 0,
                     recursiveCount: 0,
                     size: 0,
                     level: dir.level + 1,
-                });
+                };
+                dir.subdirs.set(part, child);
             }
-            dir = dir.subdirs.get(part) as Directory;
-            dir.recursiveCount++;
+            dir = child;
+            dir.recursiveCount += count;
             dir.size += size;
         }
-        dir.count++;
-    });
-
+        dir.count += count;
+    }
     return compactDirectories ? compactDirectoriesTree(root) : root;
 }
 
@@ -548,76 +561,116 @@ function squashSingleChildDirectory(root: Directory): Directory {
     return result;
 }
 
-function flattenTree(root: Directory): Directory[] {
+function flattenTree(root: Directory, expandedPaths: Set<string>): Directory[] {
     const result: Directory[] = [];
     const append = (dir: Directory) => {
         dir.subdirs.forEach((d) => {
             result.push(d);
-            if (d.expanded) append(d);
+            if (expandedPaths.has(d.path)) append(d);
         });
     };
     append(root);
     return result;
 }
 
-function statCount(torrents: Torrent[]) {
-    const count = torrents.length;
-    const size = torrents.reduce((c, t) => c + t.sizeWhenDone, 0);
+function countMatching(torrents: Torrent[], filter: NamedFilter["filter"]) {
+    let count = 0;
+    let size = 0;
+    for (const torrent of torrents) {
+        if (!filter(torrent)) continue;
+        count++;
+        size += torrent.sizeWhenDone as number;
+    }
     return { count, size };
 }
+
+const noMatches = { count: 0, size: 0 };
 
 export const Filters = React.memo(function Filters({
     torrents, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError, relationsIncomplete,
 }: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
-    const [renderKey, forceRender] = useReducer((oldVal: number) => oldVal + 1, 0);
     const { t } = useTranslation();
     const getSectionLabel = useCallback((section: string) => t(`filters.sections.${section}`), [t]);
     const statusLabel = useCallback((name: string) => t(`filters.status.${name}`), [t]);
 
-    const expandedReducer = useCallback(
-        ({ verb, value }: { verb: "add" | "remove" | "set", value: string | string[] }) => {
-            if (verb === "add") {
-                serverConfig.expandedDirFilters = [...serverConfig.expandedDirFilters, value as string];
-            } else {
-                const idx = serverConfig.expandedDirFilters.indexOf(value as string);
-                serverConfig.expandedDirFilters = [
-                    ...serverConfig.expandedDirFilters.slice(0, idx),
-                    ...serverConfig.expandedDirFilters.slice(idx + 1),
-                ];
-            }
-            forceRender();
-        }, [forceRender, serverConfig]);
+    const [sections, setSections] = useReducer(
+        (_: SectionsVisibility<FilterSectionName>, sections: SectionsVisibility<FilterSectionName>) => {
+            setCurrentFilters({ verb: "set", filter: { id: "", filter: DefaultFilter } });
+            return sections;
+        }, config.values.interface.filterSections);
+    const sectionsMap = useMemo(() => getSectionsMap(sections), [sections]);
+    const showStatus = sections[sectionsMap.Status].visible;
+    const showRelations = sections[sectionsMap.CrossSeed].visible;
+    const showDirectories = sections[sectionsMap.Directories].visible;
+    useEffect(() => {
+        onShowRelations(showRelations);
+        return () => onShowRelations(false);
+    }, [onShowRelations, showRelations]);
+    const [statusFiltersVisibility, setStatusFiltersVisibility] = useState(config.values.interface.statusFiltersVisibility);
+    const [compactDirectories, setCompactDirectories] = useState(config.values.interface.compactDirectories);
+    const [recursiveDirectories, setRecursiveDirectories] = useState(config.values.interface.recursiveDirectories);
+    const [showSizes, setShowSizes] = useState(config.values.interface.showSizesInFilters);
+    const [selectOnDoubleClick, setSelectOnDoubleClick] = useState(config.values.interface.selectFilterGroupOnDbClk);
 
-    const pathsAndSizes = useMemo(
-        () => torrents.map((t) => [t.downloadDir, t.sizeWhenDone] as [string, number]).sort(),
-        [torrents]);
+    const [, forceRender] = useReducer((value: number) => value + 1, 0);
+    const expandedReducer = useCallback<DirFilterRowProps["expandedReducer"]>(({ verb, value }) => {
+        const paths = serverConfig.expandedDirFilters;
+        serverConfig.expandedDirFilters = verb === "add" ? [...paths, value] : paths.filter((path) => path !== value);
+        forceRender();
+    }, [serverConfig]);
 
-    const dirs = useMemo<Directory[]>(() => {
-        const tree = buildDirTree(pathsAndSizes, serverConfig.expandedDirFilters, config.values.interface.compactDirectories);
-        return flattenTree(tree);
-    }, [pathsAndSizes, serverConfig.expandedDirFilters, config.values.interface.compactDirectories]);
+    const directoryEntries = useMemo(() => showDirectories ? sortDirectoryEntries(torrents) : [], [showDirectories, torrents]);
+    const directoryTree = useMemo(
+        () => buildDirTree(directoryEntries, compactDirectories),
+        [directoryEntries, compactDirectories]);
+    const expandedPaths = useMemo(() => new Set(serverConfig.expandedDirFilters), [serverConfig.expandedDirFilters]);
+    const dirs = useMemo(() => flattenTree(directoryTree, expandedPaths), [directoryTree, expandedPaths]);
 
-    const labels = useMemo(() => {
+    const statusRows = useMemo(() => {
+        if (!showStatus) return [];
+        return statusFilters.flatMap((parent) => {
+            if (parent.required !== true && !statusFiltersVisibility[parent.name]) return [];
+            return [parent, ...(parent.children ?? [])].map((filter) => ({
+                id: filter === parent ? `status-${filter.name}` : `status-${parent.name}-${filter.name}`,
+                filter,
+                indented: filter !== parent,
+                stats: countMatching(torrents, filter.filter),
+            }));
+        });
+    }, [showStatus, statusFiltersVisibility, torrents]);
+
+    const relationRows = useMemo(() => showRelations && !relationsError
+        ? relationFilters.map((filter) => ({ filter, stats: countMatching(torrents, filter.filter) }))
+        : [], [showRelations, relationsError, torrents]);
+
+    const { labels, noLabels } = useMemo(() => {
         const labels: Record<string, { count: number, size: number }> = {};
+        const noLabels = { count: 0, size: 0 };
         config.values.interface.preconfiguredLabels.forEach((label) => {
             labels[label] = { count: 0, size: 0 };
         });
 
-        torrents.forEach((t) => t.labels?.forEach((l: string) => {
-            if (!(l in labels)) labels[l] = { count: 0, size: 0 };
-            labels[l].count += 1;
-            labels[l].size += t.sizeWhenDone;
-        }));
+        for (const torrent of torrents) {
+            if (noLabelsFilter.filter(torrent)) {
+                noLabels.count++;
+                noLabels.size += torrent.sizeWhenDone as number;
+            }
+            torrent.labels?.forEach((label: string) => {
+                if (!(label in labels)) labels[label] = { count: 0, size: 0 };
+                labels[label].count++;
+                labels[label].size += torrent.sizeWhenDone;
+            });
+        }
 
-        return labels;
+        return { labels, noLabels };
     }, [config, torrents]);
 
     const activeTracker = currentFilters.find(isTrackerFilter);
     const showTrackerSpeed = currentFilters.some((filter) => filter.id === "status-Active");
     const trackers = useMemo(() => {
-        const counts: Record<string, FilterRowProps["stats"]> = Object.create(null);
+        const counts: Record<string, FilterStats> = Object.create(null);
         const emptyStats = () => ({ count: 0, size: 0, rateUpload: showTrackerSpeed ? 0 : undefined });
         for (const torrent of trackerTorrents) {
             const stats = counts[torrent.cachedMainTracker] ??= emptyStats();
@@ -640,32 +693,17 @@ export const Filters = React.memo(function Filters({
                 counts[torrent.cachedError].size += torrent.sizeWhenDone;
             }
         });
-        // Keep selected error filters visible when their last matching torrent clears.
-        currentFilters.forEach(({ id }) => {
-            if (id.startsWith("error-")) {
-                const error = id.slice("error-".length);
-                if (!(error in counts)) counts[error] = { count: 0, size: 0 };
-            }
-        });
         return counts;
-    }, [torrents, currentFilters]);
+    }, [torrents]);
 
-    const [sections, setSections] = useReducer(
-        (_: SectionsVisibility<FilterSectionName>, sections: SectionsVisibility<FilterSectionName>) => {
-            setCurrentFilters({ verb: "set", filter: { id: "", filter: DefaultFilter } });
-            return sections;
-        }, config.values.interface.filterSections);
-    const [sectionsMap, setSectionsMap] = useState(getSectionsMap(sections));
-    const showRelations = sections[sectionsMap.CrossSeed].visible;
-    useEffect(() => {
-        onShowRelations(showRelations);
-        return () => onShowRelations(false);
-    }, [onShowRelations, showRelations]);
-    const [statusFiltersVisibility, setStatusFiltersVisibility] = useState(config.values.interface.statusFiltersVisibility);
-    const [compactDirectories, setCompactDirectories] = useState(config.values.interface.compactDirectories);
-    const [recursiveDirectories, setRecursiveDirectories] = useState(config.values.interface.recursiveDirectories);
-    const [showSizes, setShowSizes] = useState(config.values.interface.showSizesInFilters);
-    const [selectOnDoubleClick, setSelectOnDoubleClick] = useState(config.values.interface.selectFilterGroupOnDbClk);
+    const errorNames = useMemo(() => {
+        const names = new Set(Object.keys(errors));
+        // Keep selected error filters visible when their last matching torrent clears.
+        for (const { id } of currentFilters) {
+            if (id.startsWith("error-")) names.add(id.slice("error-".length));
+        }
+        return Array.from(names).sort();
+    }, [errors, currentFilters]);
 
     useEffect(() => {
         config.values.interface.filterSections = sections;
@@ -674,7 +712,6 @@ export const Filters = React.memo(function Filters({
         config.values.interface.recursiveDirectories = recursiveDirectories;
         config.values.interface.showSizesInFilters = showSizes;
         config.values.interface.selectFilterGroupOnDbClk = selectOnDoubleClick;
-        setSectionsMap(getSectionsMap(sections));
     }, [config, sections, statusFiltersVisibility, compactDirectories, recursiveDirectories, showSizes, selectOnDoubleClick]);
 
     const [info, setInfo, handler] = useContextMenu();
@@ -708,8 +745,7 @@ export const Filters = React.memo(function Filters({
     const onShowSizesClick = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
         setShowSizes(!showSizes);
-        forceRender();
-    }, [showSizes, forceRender]);
+    }, [showSizes]);
 
     const onFilterDoubleClick = useCallback((event: React.MouseEvent) => {
         if (!eventHasModKey(event)) selectAll();
@@ -797,22 +833,17 @@ export const Filters = React.memo(function Filters({
                     {t("filters.selectAllOnDoubleClick")}
                 </Menu.Item>
             </MemoSectionsContextMenu>
-            {sections[sectionsMap.Status].visible && <div style={{ order: sectionsMap.Status }}>
+            {showStatus && <div style={{ order: sectionsMap.Status }}>
                 <Divider mx="sm" label={t("filters.sections.Status")} labelPosition="center" />
-                {statusFilters.map((parent) =>
-                    (parent.required === true || statusFiltersVisibility[parent.name])
-                    && [parent, ...(parent.children ?? [])].map((f) => {
-                        const id = f === parent ? `status-${f.name}` : `status-${parent.name}-${f.name}`;
-                        return <FilterRow
-                            key={id}
-                            id={id}
-                            filter={f}
-                            indented={f !== parent}
-                            label={statusLabel(f.name)}
-                            stats={statCount(torrents.filter(f.filter))}
-                            {...rowProps}
-                        />;
-                    }))}
+                {statusRows.map(({ id, filter, indented, stats }) => <FilterRow
+                    key={id}
+                    id={id}
+                    filter={filter}
+                    indented={indented}
+                    label={statusLabel(filter.name)}
+                    {...stats}
+                    {...rowProps}
+                />)}
             </div>}
             {showRelations && <div style={{ order: sectionsMap.CrossSeed }}>
                 <Divider
@@ -824,16 +855,16 @@ export const Filters = React.memo(function Filters({
                 {relationsIncomplete && <Box px="xs" c="orange">{t("relations.incomplete")}</Box>}
                 {relationsError
                     ? <Box px="xs">{t("relations.unavailable")}</Box>
-                    : relationFilters.map((f) => <FilterRow
-                        key={f.name}
-                        id={`relation-${f.name}`}
-                        filter={f}
-                        label={t(`relations.${f.name}`)}
-                        stats={statCount(torrents.filter(f.filter))}
+                    : relationRows.map(({ filter, stats }) => <FilterRow
+                        key={filter.name}
+                        id={`relation-${filter.name}`}
+                        filter={filter}
+                        label={t(`relations.${filter.name}`)}
+                        {...stats}
                         {...rowProps}
                     />)}
             </div>}
-            {sections[sectionsMap.Directories].visible && <div style={{ order: sectionsMap.Directories }}>
+            {showDirectories && <div style={{ order: sectionsMap.Directories }}>
                 <Divider
                     mx="sm"
                     mt="md"
@@ -845,6 +876,7 @@ export const Filters = React.memo(function Filters({
                         key={`dir-${d.path}`}
                         id={`dir-${d.path}`}
                         dir={d}
+                        expanded={expandedPaths.has(d.path)}
                         expandedReducer={expandedReducer}
                         {...rowProps}
                     />)}
@@ -860,14 +892,14 @@ export const Filters = React.memo(function Filters({
                     id="nolabels"
                     filter={noLabelsFilter}
                     label={t("filters.noLabels")}
-                    stats={statCount(torrents.filter(noLabelsFilter.filter))}
+                    {...noLabels}
                     {...rowProps}
                 />
                 {Object.keys(labels).sort().map((label) =>
                     <LabelFilterRow
                         key={`labels-${label}`}
                         label={label}
-                        stats={labels[label]}
+                        {...labels[label]}
                         {...rowProps}
                     />)}
             </div>}
@@ -891,9 +923,9 @@ export const Filters = React.memo(function Filters({
                 />
                 {Object.keys(trackers).sort().map((tracker) =>
                     <TrackerFilterRow
-                        key={`trackers-${tracker}-${renderKey}`}
+                        key={tracker}
                         tracker={tracker}
-                        stats={trackers[tracker]}
+                        {...trackers[tracker]}
                         {...rowProps}
                     />)}
             </div>}
@@ -904,13 +936,13 @@ export const Filters = React.memo(function Filters({
                     label={t("filters.sections.Errors")}
                     labelPosition="center"
                 />
-                {Object.keys(errors).sort().map((error) =>
+                {errorNames.map((error) =>
                     <FilterRow
                         key={`error-${error}`}
                         id={`error-${error}`}
                         label={error}
                         filter={{ name: error, filter: (torrent: Torrent) => torrent.cachedError === error, icon: StatusIcons.Error }}
-                        stats={errors[error]}
+                        {...(errors[error] ?? noMatches)}
                         {...rowProps}
                     />)}
             </div>}
