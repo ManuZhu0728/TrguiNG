@@ -65,13 +65,23 @@ export function Statusbar({ session, updates, torrents, filteredTorrents, select
     }), [session]);
 
     const [countSelected, sizeSelected, sizeDone, sizeLeft] = useMemo(() => {
-        const selected = filteredTorrents.filter((t) => selectedTorrents.has(t.id));
-
+        let count = 0;
+        let size = 0;
+        let done = 0;
+        let left = 0;
+        for (const torrent of filteredTorrents) {
+            if (count === selectedTorrents.size) break;
+            if (!selectedTorrents.has(torrent.id)) continue;
+            count++;
+            size += torrent.sizeWhenDone as number;
+            done += torrent.haveValid as number;
+            left += Math.max(torrent.sizeWhenDone - torrent.haveValid, 0);
+        }
         return [
-            selected.length,
-            bytesToHumanReadableStr(selected.reduce((p, t) => p + (t.sizeWhenDone as number), 0)),
-            bytesToHumanReadableStr(selected.reduce((p, t) => p + (t.haveValid as number), 0)),
-            bytesToHumanReadableStr(selected.reduce((p, t) => p + Math.max(t.sizeWhenDone - t.haveValid, 0), 0)),
+            count,
+            bytesToHumanReadableStr(size),
+            bytesToHumanReadableStr(done),
+            bytesToHumanReadableStr(left),
         ] as const;
     }, [filteredTorrents, selectedTorrents]);
 

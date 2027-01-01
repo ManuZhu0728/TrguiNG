@@ -71,28 +71,28 @@ function useSelected() {
 
     const [selectedTorrents, selectedReducer] = useReducer((
         selected: Set<number>,
-        action: { verb: "add" | "set" | "toggle" | "filter", ids: string[] },
+        action: { verb: "add" | "set" | "toggle", ids: string[] } | { verb: "filter", torrents: Torrent[] },
     ) => {
-        let result = new Set(selected);
-        const ids = action.ids.map((t) => +t);
-        if (action.verb === "set") {
-            result.clear();
-            for (const id of ids) result.add(id);
-        } else if (action.verb === "add") {
-            for (const id of ids) result.add(id);
-        } else if (action.verb === "filter") {
-            result = new Set(Array.from(result).filter((t) => ids.includes(t)));
-            if (result.size === selected.size) result = selected;
-        } else if (action.verb === "toggle") {
-            for (const id of ids) {
-                if (!result.delete(id)) result.add(id);
+        if (action.verb === "filter") {
+            if (selected.size === 0) return selected;
+            const visible = new Set(action.torrents.map((torrent) => torrent.id as number));
+            let kept = selected;
+            for (const id of selected) {
+                if (visible.has(id)) continue;
+                if (kept === selected) kept = new Set(selected);
+                kept.delete(id);
             }
+            return kept;
         }
 
-        if (action.verb !== "filter") hk.handlers.selectAll = () => {
-            selectAll.current?.();
-        };
-
+        hk.handlers.selectAll = () => selectAll.current();
+        const ids = action.ids.map(Number);
+        if (action.verb === "set") return new Set(ids);
+        const result = new Set(selected);
+        for (const id of ids) {
+            if (action.verb === "toggle" && result.has(id)) result.delete(id);
+            else result.add(id);
+        }
         return result;
     }, new Set<number>());
 
@@ -225,25 +225,28 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     // Keep the other sites available when selecting or switching the primary tracker.
     const [trackerTorrents, filteredTorrents] = useMemo(() => {
         const tracker = currentFilters.find(isTrackerFilter);
-        const base = currentFilters.filter((f) => f !== tracker);
-        const matches = visibleScope.filter((t) => base.every((f) => f.filter(t)) && searchFilter(t));
+        const base = currentFilters.filter((f) => f !== tracker && f.filter !== DefaultFilter);
+        const matches = base.length === 0 && searchTerms.length === 0
+            ? visibleScope
+            : visibleScope.filter((t) => base.every((f) => f.filter(t)) && searchFilter(t));
         return [matches, tracker === undefined ? matches : matches.filter(tracker.filter)];
-    }, [visibleScope, currentFilters, searchFilter]);
+    }, [visibleScope, currentFilters, searchTerms, searchFilter]);
 
     useEffect(() => {
         if (currentTorrent !== undefined && !filteredTorrents.some((t) => t.id === currentTorrent)) {
             setCurrentTorrentInt(undefined);
         }
+    }, [filteredTorrents, currentTorrent]);
 
-        const ids: string[] = filteredTorrents.map((t) => t.id);
-        selectedReducer({ verb: "filter", ids });
-    }, [filteredTorrents, currentTorrent, selectedReducer]);
+    useEffect(() => {
+        selectedReducer({ verb: "filter", torrents: filteredTorrents });
+    }, [filteredTorrents, selectedReducer]);
 
-    const selectAllFiltered = useCallback(() => {
+    selectAll.current = () => {
         const ids = filteredTorrents.map((t) => t.id);
         selectedReducer({ verb: "set", ids });
-    }, [filteredTorrents, selectedReducer]);
-    selectAll.current = selectAllFiltered;
+    };
+    const selectAllFiltered = useCallback(() => selectAll.current(), [selectAll]);
 
     const mainListPosition = useRef<ScrollToOptions>({});
 

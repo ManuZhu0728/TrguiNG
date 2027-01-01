@@ -232,6 +232,7 @@ function updateCachedTorrentFields(
     torrentIds: number[],
     fields: Partial<Record<TorrentMutableFieldsType | TorrentAllFieldsType, unknown>>,
 ) {
+    const ids = new Set(torrentIds);
     queryClient.setQueriesData(
         {
             predicate: (query) => {
@@ -245,7 +246,7 @@ function updateCachedTorrentFields(
         (data: Torrent[] | undefined) => {
             if (data === undefined) return undefined;
             return data.map((t) => {
-                if (!torrentIds.includes(t.id)) return t;
+                if (!ids.has(t.id)) return t;
                 return { ...t, ...fields };
             });
         },
@@ -258,7 +259,7 @@ function updateCachedTorrentFields(
                 return key.length === 3
                     && key[0] === serverName
                     && key[1] === "torrent"
-                    && torrentIds.includes((key[2] as { torrentId: number }).torrentId);
+                    && ids.has((key[2] as { torrentId: number }).torrentId);
             },
         },
         (t: Torrent | undefined) => t === undefined ? undefined : { ...t, ...fields },

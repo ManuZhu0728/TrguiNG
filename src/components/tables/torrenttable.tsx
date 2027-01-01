@@ -591,7 +591,7 @@ export function TorrentTable(props: {
     }, [props.modals, serverConfig, t]);
 
     const serverSelected = useServerSelectedTorrents();
-    const selected = useMemo(() => Array.from(serverSelected).map(String), [serverSelected]);
+    const selected = useMemo(() => Array.from(serverSelected, String), [serverSelected]);
 
     const [info, setInfo, handler] = useContextMenu();
 

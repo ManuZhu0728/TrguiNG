@@ -97,7 +97,7 @@ function useTable<TData>(
     const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(settings.columnOrder);
     const [columnSizing, setColumnSizing] = useState<ColumnSizingState>(settings.columnSizes);
     const [sorting, setSorting] = useState<SortingState>(settings.sortBy);
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const rowSelection = useMemo<RowSelectionState>(() => Object.fromEntries(selected.map((id) => [id, true])), [selected]);
     const [rowsWithSelectedDescendants, setRowsWithSelectedDescendants] =
         useState<Set<string>>(new Set());
 
@@ -114,9 +114,6 @@ function useTable<TData>(
     useEffect(() => {
         if (persist) config.setTableSortBy(tablename, sorting);
     }, [config, sorting, persist, tablename]);
-    useEffect(() => {
-        setRowSelection(Object.fromEntries(selected.map((id) => [id, true])));
-    }, [selected]);
 
     const table = useReactTable<TData>({
         columns,
