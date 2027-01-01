@@ -1,6 +1,6 @@
 # TrguiNG EE 开发路线图
 
-以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能进入 Beta2，第三阶段的三项进入 Beta3，第四阶段的功能进入 Beta4。Beta5 集中修复试用和审阅中发现的问题。Beta6 将关联任务移到主列表，站点和错误统一从侧栏筛选。正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
+以 [WebUI Beta1](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 为起点，采用方案 A 分批发布。第二阶段的四项功能进入 Beta2，第三阶段的三项进入 Beta3，第四阶段的功能进入 Beta4。Beta5 集中修复试用和审阅中发现的问题。Beta6 将关联任务移到主列表，站点和错误统一从侧栏筛选。Beta7 将关联筛选移到列表上方，调整 Tracker 速度显示，优化大列表性能。正式版根据试用反馈确定。版本号与发版格式见[设计与发布约定](EE_DESIGN.md)。
 
 ## 优先级和分期
 
@@ -23,7 +23,7 @@
 
 ## 开发基线
 
-[WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2)、[Beta3](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta3)、[Beta4](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta4) 和 [Beta5](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta5) 均基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`ee-next` 的 `1.5.1-r2-beta6` 沿用此基线。
+[WebUI Beta2](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta2)、[Beta3](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta3)、[Beta4](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta4)、[Beta5](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta5) 和 [Beta6](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta6) 均基于上游 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。`ee-next` 的 `1.5.1-r2-beta7` 沿用此基线。
 
 每次同步先核对 `upstream/master` 的增量，尤其是同一组件的改动。在 [ee-version.json](../ee-version.json) 记录合入的上游提交。保持 WebUI 优先，复用现有交互和[翻译机制](../src/i18n/README.md)。
 
