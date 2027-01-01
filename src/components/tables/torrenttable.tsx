@@ -17,61 +17,21 @@
  */
 
 import "css/torrenttable.css";
-import React, {
-    memo,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import React, { memo, useCallback, useContext, useEffect, useMemo } from "react";
 import type { Torrent } from "rpc/torrent";
-import {
-    useServerTorrentData,
-    useServerRpcVersion,
-    useServerSelectedTorrents,
-} from "rpc/torrent";
+import { useServerTorrentData, useServerRpcVersion, useServerSelectedTorrents } from "rpc/torrent";
 import type { TorrentAllFieldsType, TorrentFieldsType } from "rpc/transmission";
-import {
-    PriorityColors,
-    PriorityStrings,
-    Status,
-    StatusStrings,
-    TorrentMinimumFields,
-} from "rpc/transmission";
+import { PriorityColors, PriorityStrings, Status, StatusStrings, TorrentMinimumFields } from "rpc/transmission";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
-import {
-    bytesToHumanReadableStr,
-    fileSystemSafeName,
-    modKeyString,
-    pathMapFromServer,
-    secondsToHumanReadableStr,
-    timestampToDateString,
-    torrentProgressbarStyle,
-} from "trutil";
+import { bytesToHumanReadableStr, directoryForClipboard, ensurePathDelimiter, fileSystemSafeName, modKeyString, pathMapFromServer, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "trutil";
 import { ProgressBar } from "../progressbar";
 import type { AccessorFn, CellContext } from "@tanstack/table-core";
 import type { TableSelectReducer } from "./common";
 import { EditableNameField, TrguiTable } from "./common";
-import {
-    Badge,
-    Box,
-    Button,
-    Kbd,
-    Menu,
-    Portal,
-    Text,
-    useMantineTheme,
-} from "@mantine/core";
+import { Anchor, Badge, Box, Kbd, Menu, Text, useMantineTheme } from "@mantine/core";
 import { ConfigContext, ServerConfigContext } from "config";
-import {
-    StatusIconMap,
-    Error as StatusIconError,
-    Magnetizing,
-    CompletedStopped,
-} from "components/statusicons";
-import { useMutateTorrentPath, useTorrentAction } from "queries";
+import { StatusIconMap, Error as StatusIconError, Magnetizing, CompletedStopped } from "components/statusicons";
+import { useMutateTorrentPath, useSession, useTorrentAction } from "queries";
 import { notifications } from "@mantine/notifications";
 import type { ContextMenuInfo } from "components/contextmenu";
 import { ContextMenu, useContextMenu } from "components/contextmenu";
@@ -80,9 +40,7 @@ import type { TorrentActionMethodsType } from "rpc/client";
 import * as Icon from "react-bootstrap-icons";
 import { useHotkeysContext } from "hotkeys";
 import { useTranslation } from "react-i18next";
-const { TAURI, invoke, copyToClipboard } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { TAURI, invoke, copyToClipboard } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 interface TableFieldProps {
     torrent: Torrent,
@@ -92,9 +50,7 @@ interface TableFieldProps {
 interface TableFieldSimple {
     name: TorrentFieldsType,
     label: string,
-    component:
-    | React.FunctionComponent<TableFieldProps>
-    | React.NamedExoticComponent<TableFieldProps>,
+    component: React.FunctionComponent<TableFieldProps> | React.NamedExoticComponent<TableFieldProps>,
     requiredFields?: TorrentFieldsType[],
 }
 
@@ -109,283 +65,169 @@ function isTableFieldWithAccessor(f: TableField): f is TableFieldWithAccessor {
     return (f as TableFieldWithAccessor).accessorFn !== undefined;
 }
 
-const TimeField = memo(
-    function TimeField(props: TableFieldProps) {
-        if (props.fieldName in props.torrent) {
-            return (
-                <div>{secondsToHumanReadableStr(props.torrent[props.fieldName])}</div>
-            );
-        } else {
-            return <></>;
-        }
-    },
-    (prev, next) => {
-        const previousValue = prev.torrent[prev.fieldName] as number;
-        const nextValue = next.torrent[next.fieldName] as number;
-        return Math.abs((previousValue - nextValue) / nextValue) < 1 / 60 / 60;
-    },
-);
+const TimeField = memo(function TimeField(props: TableFieldProps) {
+    const { t } = useTranslation();
+    if (props.fieldName in props.torrent) {
+        return <div>{secondsToHumanReadableStr(props.torrent[props.fieldName], t)}</div>;
+    } else {
+        return <></>;
+    }
+}, (prev, next) => {
+    const previousValue = prev.torrent[prev.fieldName] as number;
+    const nextValue = next.torrent[next.fieldName] as number;
+    return Math.abs((previousValue - nextValue) / nextValue) < 1 / 60 / 60;
+});
 
 const AllFields: readonly TableField[] = [
     {
         name: "name",
-        label: "tables.torrents.headers.name",
+        label: "Name",
         component: NameField,
-        requiredFields: [
-            "name",
-            "error",
-            "trackerStats",
-            "leftUntilDone",
-            "downloadDir",
-        ] as TorrentFieldsType[],
+        requiredFields: ["name", "error", "trackerStats", "leftUntilDone"] as TorrentFieldsType[],
     },
-    {
-        name: "totalSize",
-        label: "tables.torrents.headers.size",
-        component: ByteSizeField,
-    },
-    {
-        name: "sizeWhenDone",
-        label: "tables.torrents.headers.sizeToDownload",
-        component: ByteSizeField,
-    },
-    {
-        name: "leftUntilDone",
-        label: "tables.torrents.headers.sizeLeft",
-        component: ByteSizeField,
-    },
-    {
-        name: "haveValid",
-        label: "tables.torrents.headers.have",
-        component: ByteSizeField,
-    },
-    {
-        name: "downloadedEver",
-        label: "tables.torrents.headers.downloaded",
-        component: ByteSizeField,
-    },
+    { name: "totalSize", label: "Size", component: ByteSizeField },
+    { name: "sizeWhenDone", label: "Size to download", component: ByteSizeField },
+    { name: "leftUntilDone", label: "Size left", component: ByteSizeField },
+    { name: "haveValid", label: "Have", component: ByteSizeField },
+    { name: "downloadedEver", label: "Downloaded", component: ByteSizeField },
+    { name: "uploadedEver", label: "Uploaded", component: ByteSizeField },
     {
         name: "uploadedEver",
-        label: "tables.torrents.headers.uploaded",
-        component: ByteSizeField,
-    },
-    {
-        name: "uploadedEver",
-        label: "tables.torrents.headers.simpleRatio",
+        label: "U/D",
         component: UploadRatioField,
-        accessorFn: (t) =>
-            t.uploadedEver === 0 ? 0 : t.uploadedEver / t.downloadedEver,
+        accessorFn: (t) => t.uploadedEver === 0 ? 0 : t.uploadedEver / t.downloadedEver,
         columnId: "simpleRatio",
         requiredFields: ["uploadedEver", "downloadedEver"] as TorrentFieldsType[],
     },
     {
         name: "percentDone",
-        label: "tables.torrents.headers.done",
+        label: "Done",
         component: PercentBarField,
-        requiredFields: [
-            "percentDone",
-            "rateDownload",
-            "rateUpload",
-        ] as TorrentFieldsType[],
+        requiredFields: ["percentDone", "rateDownload", "rateUpload"] as TorrentFieldsType[],
     },
-    {
-        name: "rateDownload",
-        label: "tables.torrents.headers.downSpeed",
-        component: ByteRateField,
-    },
-    {
-        name: "rateUpload",
-        label: "tables.torrents.headers.upSpeed",
-        component: ByteRateField,
-    },
+    { name: "rateDownload", label: "Down speed", component: ByteRateField },
+    { name: "rateUpload", label: "Up speed", component: ByteRateField },
     {
         name: "status",
-        label: "tables.torrents.headers.status",
+        label: "Status",
         component: StatusField,
+        requiredFields: ["status", "sequential_download"],
     },
+    { name: "addedDate", label: "Added on", component: DateField },
     {
-        name: "addedDate",
-        label: "tables.torrents.headers.addedOn",
-        component: DateField,
+        name: "id",
+        label: "Related torrents",
+        component: RelatedCountField,
+        columnId: "relatedCount",
+        accessorFn: (torrent) => torrent.relatedCount,
     },
     {
         name: "peersSendingToUs",
-        label: "tables.torrents.headers.seeds",
+        label: "Seeds",
         component: SeedsField,
         columnId: "peersSendingToUs",
-        accessorFn: (t) => t.peersSendingToUs * 1e6 + t.cachedSeedsTotal,
+        accessorFn: (t) => t.peersSendingToUs * 1e+6 + t.cachedSeedsTotal,
     },
     {
         name: "peersGettingFromUs",
-        label: "tables.torrents.headers.peers",
+        label: "Peers",
         component: PeersField,
         columnId: "peersGettingFromUs",
-        accessorFn: (t) => t.peersGettingFromUs * 1e6 + t.cachedPeersTotal,
+        accessorFn: (t) => t.peersGettingFromUs * 1e+6 + t.cachedPeersTotal,
     },
-    { name: "eta", label: "tables.torrents.headers.eta", component: EtaField },
+    { name: "eta", label: "ETA", component: EtaField },
+    { name: "uploadRatio", label: "Ratio", component: FixedDecimalField },
     {
         name: "uploadRatio",
-        label: "tables.torrents.headers.ratio",
-        component: FixedDecimalField,
+        label: "Ratio progress",
+        component: RatioProgressField,
+        columnId: "uploadRatioProgress",
+        accessorFn: (t) => t.uploadRatio,
     },
     {
         name: "trackerStats",
-        label: "tables.torrents.headers.tracker",
+        label: "Tracker",
         component: TrackerField,
         columnId: "tracker",
         accessorFn: (t) => t.cachedMainTracker,
     },
     {
         name: "trackerStats",
-        label: "tables.torrents.headers.trackerStatus",
+        label: "Tracker status",
         component: TrackerStatusField,
         columnId: "trackerStatus",
         accessorFn: (t) => t.cachedTrackerStatus,
     },
     {
         name: "trackerStats",
-        label: "tables.torrents.headers.trackerDownloads",
+        label: "Tracker downloads",
         component: TrackerDownloadsField,
         columnId: "trackerDownloads",
         accessorFn: (t) => t.cachedTrackerDlCount,
     },
     {
         name: "errorString",
-        label: "tables.torrents.headers.error",
+        label: "Error",
         component: ErrorField,
         columnId: "error",
         accessorFn: (t) => t.cachedError,
     },
-    {
-        name: "doneDate",
-        label: "tables.torrents.headers.completedOn",
-        component: DateField,
-    },
-    {
-        name: "activityDate",
-        label: "tables.torrents.headers.lastActive",
-        component: DateDiffField,
-    },
-    {
-        name: "downloadDir",
-        label: "tables.torrents.headers.path",
-        component: StringField,
-    },
-    {
-        name: "bandwidthPriority",
-        label: "tables.torrents.headers.priority",
-        component: PriorityField,
-    },
-    {
-        name: "id",
-        label: "tables.torrents.headers.id",
-        component: PositiveNumberField,
-    },
-    {
-        name: "queuePosition",
-        label: "tables.torrents.headers.queuePosition",
-        component: PositiveNumberField,
-    },
-    {
-        name: "secondsSeeding",
-        label: "tables.torrents.headers.seedingTime",
-        component: TimeField,
-    },
-    {
-        name: "isPrivate",
-        label: "tables.torrents.headers.private",
-        component: StringField,
-    },
-    {
-        name: "labels",
-        label: "tables.torrents.headers.labels",
-        component: LabelsField,
-    },
-    {
-        name: "group",
-        label: "tables.torrents.headers.bandwidthGroup",
-        component: StringField,
-    },
-    {
-        name: "file-count",
-        label: "tables.torrents.headers.fileCount",
-        component: PositiveNumberField,
-    },
-    {
-        name: "pieceCount",
-        label: "tables.torrents.headers.pieceCount",
-        component: PositiveNumberField,
-    },
-    {
-        name: "metadataPercentComplete",
-        label: "tables.torrents.headers.metadata",
-        component: PercentBarField,
-    },
+    { name: "doneDate", label: "Completed on", component: DateField },
+    { name: "activityDate", label: "Last active", component: DateDiffField },
+    { name: "downloadDir", label: "Path", component: StringField },
+    { name: "bandwidthPriority", label: "Priority", component: PriorityField },
+    { name: "id", label: "ID", component: PositiveNumberField },
+    { name: "queuePosition", label: "Queue position", component: PositiveNumberField },
+    { name: "secondsSeeding", label: "Seeding time", component: TimeField },
+    { name: "isPrivate", label: "Private", component: BoolField },
+    { name: "labels", label: "Labels", component: LabelsField },
+    { name: "group", label: "Bandwidth group", component: StringField },
+    { name: "file-count", label: "File count", component: PositiveNumberField },
+    { name: "pieceCount", label: "Piece count", component: PositiveNumberField },
+    { name: "metadataPercentComplete", label: "Metadata", component: PercentBarField },
 ] as const;
 
 function NameField(props: TableFieldProps) {
     const { t } = useTranslation();
     let StatusIcon = StatusIconMap[props.torrent.status];
-    if (
-        props.torrent.status === Status.downloading &&
-    props.torrent.pieceCount === 0
-    ) {
+    if (props.torrent.status === Status.downloading && props.torrent.pieceCount === 0) {
         StatusIcon = Magnetizing;
     }
-    if (
-        props.torrent.status === Status.stopped &&
-    props.torrent.sizeWhenDone > 0 &&
-    props.torrent.leftUntilDone === 0
-    ) {
+    if (props.torrent.status === Status.stopped
+        && props.torrent.sizeWhenDone > 0
+        && props.torrent.leftUntilDone === 0) {
         StatusIcon = CompletedStopped;
     }
 
-    if (
-        (props.torrent.error !== undefined && props.torrent.error > 0) ||
-    props.torrent.cachedError !== ""
-    ) {
+    if ((props.torrent.error !== undefined && props.torrent.error > 0)
+        || props.torrent.cachedError !== "") {
         StatusIcon = StatusIconError;
     }
 
-    const currentName = useMemo(
-        () => props.torrent[props.fieldName],
-        [props.fieldName, props.torrent],
-    );
+    const currentName = useMemo(() => props.torrent[props.fieldName], [props.fieldName, props.torrent]);
 
     const mutation = useMutateTorrentPath();
 
-    const updateTorrentName = useCallback(
-        (name: string, onStart: () => void, onEnd: () => void) => {
-            onStart();
-            const path = fileSystemSafeName(props.torrent.name);
-            name = fileSystemSafeName(name);
-            if (name === path) {
-                onEnd();
-            } else {
-                mutation.mutate(
-                    { torrentId: props.torrent.id, path, name },
-                    {
-                        onSettled: onEnd,
-                        onError: () => {
-                            notifications.show({
-                                color: "red",
-                                message: t("tables.torrents.notifications.failedToRename"),
-                            });
-                        },
-                    },
-                );
-            }
-        },
-        [mutation, props.torrent.id, props.torrent.name, t],
-    );
+    const updateTorrentName = useCallback((name: string, onStart: () => void, onEnd: () => void) => {
+        onStart();
+        const path = fileSystemSafeName(props.torrent.name);
+        name = fileSystemSafeName(name);
+        if (name === path) {
+            onEnd();
+        } else {
+            mutation.mutate(
+                { torrentId: props.torrent.id, path, name },
+                {
+                    onSettled: onEnd,
+                    onError: () => { notifications.show({ color: "red", message: t("torrents.notifications.failedRename") }); },
+                });
+        }
+    }, [mutation, props.torrent.id, props.torrent.name, t]);
 
     const rpcVersion = useServerRpcVersion();
 
     return (
-        <EditableNameField
-            currentName={currentName}
-            onUpdate={rpcVersion >= 15 ? updateTorrentName : undefined}
-        >
+        <EditableNameField currentName={currentName} onUpdate={rpcVersion >= 15 ? updateTorrentName : undefined}>
             <Box pb="xs" className="icon-container">
                 <StatusIcon />
             </Box>
@@ -393,8 +235,20 @@ function NameField(props: TableFieldProps) {
     );
 }
 
+function BoolField(props: TableFieldProps) {
+    return (
+        <div>
+            {props.torrent[props.fieldName] ? "Yes" : "No"}
+        </div>
+    );
+}
+
 function StringField(props: TableFieldProps) {
-    return <div>{props.torrent[props.fieldName]}</div>;
+    return (
+        <div>
+            {props.torrent[props.fieldName]}
+        </div>
+    );
 }
 
 function PositiveNumberField(props: TableFieldProps) {
@@ -415,6 +269,21 @@ function FixedDecimalField(props: TableFieldProps) {
     );
 }
 
+function RatioProgressField(props: TableFieldProps) {
+    const { data: session } = useSession(false);
+    const ratio = props.torrent[props.fieldName];
+    const label = ratio < 0 ? "" : Number(ratio).toFixed(2);
+    let lim = Number(session?.seedRatioLimit ?? 2);
+    if (lim <= 0) lim = 2;
+    const now = Math.max(0, Math.min(1, ratio / lim)) * 100;
+    return <ProgressBar
+        now={now}
+        className="white-outline"
+        label={label}
+        variant={ratio >= lim ? "green" : "default"}
+    />;
+}
+
 function UploadRatioField(props: TableFieldProps) {
     return (
         <div style={{ width: "100%", textAlign: "right" }}>
@@ -422,11 +291,30 @@ function UploadRatioField(props: TableFieldProps) {
                 ? "-"
                 : props.torrent.downloadedEver === 0
                     ? "∞"
-                    : (props.torrent.uploadedEver / props.torrent.downloadedEver).toFixed(
-                        2,
-                    )}
+                    : (props.torrent.uploadedEver / props.torrent.downloadedEver).toFixed(2)}
         </div>
     );
+}
+
+function RelatedCountField({ torrent }: TableFieldProps) {
+    const { t } = useTranslation();
+    const { showRelations, relationsIncomplete } = useServerTorrentData();
+    if (torrent.relatedCount === 1) return <Box mx="auto">1</Box>;
+    return <Anchor
+        component="button"
+        mx="auto"
+        size="inherit"
+        c="inherit"
+        underline="always"
+        title={relationsIncomplete ? t("relations.incomplete") : t("relations.view")}
+        onClick={(event) => {
+            event.stopPropagation();
+            showRelations(torrent.id);
+        }}
+    >
+        {relationsIncomplete && torrent.relatedCount !== undefined && "≥"}
+        {torrent.relatedCount ?? "—"}
+    </Anchor>;
 }
 
 function SeedsField(props: TableFieldProps) {
@@ -457,21 +345,24 @@ export function EtaField(props: TableFieldProps) {
 }
 
 export function TrackerField(props: TableFieldProps) {
-    return <div>{props.torrent.cachedMainTracker}</div>;
+    const { t } = useTranslation();
+    return <div>{props.torrent.cachedMainTracker === "<No trackers>" ? t("tables.trackers.noTrackers") : props.torrent.cachedMainTracker}</div>;
 }
 
 function TrackerStatusField(props: TableFieldProps) {
-    return <div>{props.torrent.cachedTrackerStatus}</div>;
+    const { t } = useTranslation();
+    const status = props.torrent.cachedTrackerStatus;
+    return <div>
+        {status === "Updating"
+            ? t("tables.trackers.states.updating")
+            : status === "Working" ? t("tables.trackers.states.working") : status}
+    </div>;
 }
 
 function TrackerDownloadsField(props: TableFieldProps) {
-    return (
-        <div style={{ width: "100%", textAlign: "right" }}>
-            {props.torrent.cachedTrackerDlCount >= 0
-                ? props.torrent.cachedTrackerDlCount
-                : ""}
-        </div>
-    );
+    return <div style={{ width: "100%", textAlign: "right" }}>
+        {props.torrent.cachedTrackerDlCount >= 0 ? props.torrent.cachedTrackerDlCount : ""}
+    </div>;
 }
 
 function ErrorField(props: TableFieldProps) {
@@ -481,106 +372,57 @@ function ErrorField(props: TableFieldProps) {
 function PriorityField(props: TableFieldProps) {
     const { t } = useTranslation();
     const priority = props.torrent[props.fieldName];
-    let label = PriorityStrings.get(priority);
-    if (priority === -1) label = t("priority.low");
-    else if (priority === 0) label = t("priority.normal");
-    else if (priority === 1) label = t("priority.high");
-
-    return (
-        <Badge radius="md" variant="filled" bg={PriorityColors.get(priority)}>
-            {label}
-        </Badge>
-    );
+    const priorityName = PriorityStrings.get(priority);
+    return <Badge radius="md" variant="filled" bg={PriorityColors.get(priority)}>
+        {priorityName !== undefined ? t(`torrents.priority.${priorityName}`) : ""}
+    </Badge>;
 }
 
 export function LabelsField(props: TableFieldProps) {
     const labels: string[] | undefined = props.torrent.labels;
-    return (
-        <>
-            {labels?.map((label) => (
-                <Badge
-                    key={label}
-                    radius="md"
-                    variant="filled"
-                    className="torrent-label white-outline"
-                >
-                    {label}
-                </Badge>
-            ))}
-        </>
-    );
+    return <>
+        {labels?.map((label) => <Badge
+            key={label}
+            radius="md"
+            variant="filled"
+            className="torrent-label white-outline"
+        >
+            {label}
+        </Badge>)}
+    </>;
 }
 
 export function StatusField(props: TableFieldProps) {
     const { t } = useTranslation();
-    let status: string;
-    switch (props.torrent.status) {
-        case Status.stopped:
-            status = t("status.stopped");
-            break;
-        case Status.queuedToVerify:
-            status = t("status.queuedToVerify");
-            break;
-        case Status.verifying:
-            status = t("status.verifying");
-            break;
-        case Status.queuedToDownload:
-            status = t("status.queuedToDownload");
-            break;
-        case Status.downloading:
-            status = t("status.downloading");
-            break;
-        case Status.queuedToSeed:
-            status = t("status.queuedToSeed");
-            break;
-        case Status.seeding:
-            status = t("status.seeding");
-            break;
-        default:
-            status = StatusStrings[props.torrent.status];
-    }
-
-    if (
-        props.torrent.status === Status.downloading &&
-    props.torrent.pieceCount === 0
-    )
-        status = t("status.magnetizing");
-
-    const sequential =
-    props.torrent.status === Status.downloading &&
-    props.torrent.sequentialDownload === true
-        ? t("status.sequentially")
-        : "";
-    return <div>{status + sequential}</div>;
+    let statusKey: string = StatusStrings[props.torrent.status];
+    if (props.torrent.status === Status.downloading && props.torrent.pieceCount === 0) statusKey = "Magnetizing";
+    const localized = t(`torrents.status.${statusKey}`);
+    const isSequential = props.torrent.status === Status.downloading && props.torrent.sequential_download === true;
+    return <div>{isSequential ? t("torrents.statusSequential", { status: localized }) : localized}</div>;
 }
 
 export function DateField(props: TableFieldProps) {
     const config = useContext(ConfigContext);
-    const date =
-    props.torrent[props.fieldName] > 0
+    const date = props.torrent[props.fieldName] > 0
         ? timestampToDateString(props.torrent[props.fieldName], config)
         : "";
     return <div>{date}</div>;
 }
 
 export function DateDiffField(props: TableFieldProps) {
+    // Refresh the relative time on list updates even when this torrent is unchanged.
+    useServerTorrentData();
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
-    const date =
-    props.torrent[props.fieldName] > 0
+    const date = props.torrent[props.fieldName] > 0
         ? timestampToDateString(props.torrent[props.fieldName], config)
         : "";
-    const seconds =
-    Math.floor(Date.now() / 1000) - props.torrent[props.fieldName];
-    return (
-        <div title={date} style={{ width: "100%", textAlign: "right" }}>
-            {seconds < 30
-                ? t("units.now")
-                : date === ""
-                    ? ""
-                    : `${secondsToHumanReadableStr(seconds)} ${t("units.ago")}`}
-        </div>
-    );
+    const seconds = Math.floor(Date.now() / 1000) - props.torrent[props.fieldName];
+    return <div title={date} style={{ width: "100%", textAlign: "right" }}>
+        {seconds < 30
+            ? t("torrents.dateDiff.now")
+            : date === "" ? "" : t("torrents.dateDiff.ago", { duration: secondsToHumanReadableStr(seconds) })}
+    </div>;
 }
 
 function ByteSizeField(props: TableFieldProps) {
@@ -606,25 +448,52 @@ function PercentBarField(props: TableFieldProps) {
     const now = props.torrent[props.fieldName] * 100;
     const progressbarStyle = torrentProgressbarStyle(props.torrent, config);
 
-    return (
-        <ProgressBar now={now} className="white-outline" {...progressbarStyle} />
-    );
+    return <ProgressBar
+        now={now}
+        className="white-outline"
+        {...progressbarStyle}
+    />;
 }
 
-const ColumnRequiredFields = AllFields.map((f) => ({
-    id: (f as TableFieldWithAccessor).columnId ?? f.name,
-    requires: f.requiredFields ?? [f.name],
-}));
-
-function getRequiredFields(
-    visibilityState: VisibilityState,
-): TorrentFieldsType[] {
-    const set = ColumnRequiredFields.reduce((set: Set<TorrentFieldsType>, f) => {
-        if (!(f.id in visibilityState) || visibilityState[f.id]) {
-            f.requires.forEach((r) => set.add(r));
+function buildColumns(t: (key: string) => string): Array<ColumnDef<Torrent>> {
+    return AllFields.map((f): ColumnDef<Torrent> => {
+        const cell = (props: CellContext<Torrent, unknown>) => {
+            return <f.component fieldName={f.name} torrent={props.row.original} />;
+        };
+        const columnId = isTableFieldWithAccessor(f) ? f.columnId : f.name;
+        const header = t(`torrents.columns.${columnId}`);
+        if (isTableFieldWithAccessor(f)) {
+            return {
+                header,
+                accessorFn: f.accessorFn,
+                id: f.columnId,
+                cell,
+            };
         }
-        return set;
-    }, new Set<TorrentFieldsType>());
+        return {
+            header,
+            accessorKey: f.name,
+            cell,
+        };
+    });
+}
+
+const ColumnRequiredFields = AllFields.map(
+    (f) => ({
+        id: (f as TableFieldWithAccessor).columnId ?? f.name,
+        requires: f.requiredFields ?? [f.name],
+    }),
+);
+
+function getRequiredFields(visibilityState: VisibilityState): TorrentFieldsType[] {
+    const set = ColumnRequiredFields.reduce(
+        (set: Set<TorrentFieldsType>, f) => {
+            if (!(f.id in visibilityState) || visibilityState[f.id]) {
+                f.requires.forEach((r) => set.add(r));
+            }
+            return set;
+        },
+        new Set<TorrentFieldsType>());
 
     // add bare minimum fields
     TorrentMinimumFields.forEach((f) => set.add(f));
@@ -638,13 +507,15 @@ export function useInitialTorrentRequiredFields() {
 
     return useMemo(
         () => getRequiredFields(config.getTableColumnVisibility("torrents")),
-        [config],
-    );
+        [config]);
 }
 
 export function TorrentTable(props: {
     modals: React.RefObject<ModalCallbacks>,
     torrents: Torrent[],
+    relationSourceId?: number,
+    scrollPosition?: React.MutableRefObject<ScrollToOptions>,
+    emptyMessage?: React.ReactNode,
     setCurrentTorrent: (id: string) => void,
     selectedTorrents: Set<number>,
     selectedReducer: TableSelectReducer,
@@ -652,79 +523,85 @@ export function TorrentTable(props: {
     scrollToRow?: { id: string },
 }) {
     const { t } = useTranslation();
-    const columns = useMemo(
-        () =>
-            AllFields.map((f): ColumnDef<Torrent> => {
-                const cell = (props: CellContext<Torrent, unknown>) => {
-                    return (
-                        <f.component fieldName={f.name} torrent={props.row.original} />
-                    );
-                };
-                const header = t(f.label);
-                if (isTableFieldWithAccessor(f)) {
-                    return {
-                        header,
-                        accessorFn: f.accessorFn,
-                        id: f.columnId,
-                        cell,
-                    };
-                }
-                return {
-                    header,
-                    accessorKey: f.name,
-                    cell,
-                };
-            }),
-        [t],
-    );
-
     const serverConfig = useContext(ServerConfigContext);
 
-    const getRowId = useCallback((t: Torrent) => String(t.id), []);
+    const config = useContext(ConfigContext);
+    const related = props.relationSourceId !== undefined;
+    const columns = useMemo(() => {
+        const columns = buildColumns(t);
+        if (related) columns.push({
+            id: "overlap",
+            header: t("relations.overlap"),
+            accessorFn: (torrent) => torrent.overlap,
+            cell: ({ row }) => <div>{t(row.original.overlap === "full" ? "relations.full" : "relations.partial")}</div>,
+            size: 112,
+        }, {
+            accessorKey: "sharedFileCount",
+            header: t("relations.sharedFiles"),
+            cell: ({ row }) => <Box mx="auto">{row.original.sharedFileCount}</Box>,
+            size: 106,
+        });
+        return columns;
+    }, [t, related]);
+
+    // Keep the user's main table layout intact when sorting or resizing the related list.
+    const temporarySettings = useMemo(() => {
+        if (!related) return undefined;
+        const saved = config.values.interface.tables.torrents;
+        const extra = ["overlap", "sharedFileCount"];
+        if (saved.columnVisibility.tracker === false) extra.unshift("tracker");
+        if (saved.columnVisibility.relatedCount === false) extra.push("relatedCount");
+        const columnOrder = saved.columnOrder.filter((id) => !extra.includes(id));
+        const afterName = columnOrder.indexOf("name") + 1;
+        columnOrder.splice(columnOrder[afterName] === "tracker" ? afterName + 1 : afterName, 0, ...extra);
+        return {
+            ...saved,
+            columnOrder,
+            columnVisibility: { ...saved.columnVisibility, tracker: true, relatedCount: true },
+        };
+    }, [config, related]);
+
+    const getRowId = useCallback((torrent: Torrent) => String(torrent.id), []);
 
     const { onColumnVisibilityChange } = props;
     const onVisibilityChange = useCallback(
-        (visibility: VisibilityState) => {
-            onColumnVisibilityChange(getRequiredFields(visibility));
-        },
+        (visibility: VisibilityState) => { onColumnVisibilityChange(getRequiredFields(visibility)); },
         [onColumnVisibilityChange],
     );
 
-    const onRowDoubleClick = useCallback(
-        (torrent: Torrent, reveal: boolean = false) => {
-            if (TAURI) {
-                if (torrent.downloadDir === undefined || torrent.downloadDir === "")
-                    return;
-                let path = torrent.downloadDir as string;
-                if (!path.endsWith("/") && !path.endsWith("\\")) {
-                    path = path + "/";
-                }
-                path = path + fileSystemSafeName(torrent.name);
-                path = pathMapFromServer(path, serverConfig);
-                invoke("shell_open", { path, reveal }).catch(() => {
-                    notifications.show({
-                        title: "Error opening path",
-                        message: path,
-                        color: "red",
-                    });
-                });
-            } else {
-                props.modals.current?.editTorrent();
+    const onRowDoubleClick = useCallback((torrent: Torrent, reveal: boolean = false) => {
+        if (TAURI) {
+            if (torrent.downloadDir === undefined || torrent.downloadDir === "") return;
+            let path = torrent.downloadDir as string;
+            if (!path.endsWith("/") && !path.endsWith("\\")) {
+                path = path + "/";
             }
-        },
-        [props.modals, serverConfig],
-    );
+            path = path + fileSystemSafeName(torrent.name);
+            path = pathMapFromServer(path, serverConfig);
+            invoke("shell_open", { path, reveal }).catch(() => {
+                notifications.show({
+                    title: t("torrents.notifications.errorOpenPath"),
+                    message: path,
+                    color: "red",
+                });
+            });
+        } else {
+            props.modals.current?.editTorrent();
+        }
+    }, [props.modals, serverConfig, t]);
 
     const serverSelected = useServerSelectedTorrents();
-    const selected = useMemo(
-        () => Array.from(serverSelected).map(String),
-        [serverSelected],
-    );
+    const selected = useMemo(() => Array.from(serverSelected, String), [serverSelected]);
 
     const [info, setInfo, handler] = useContextMenu();
 
     return (
-        <Box w="100%" h="100%" onContextMenu={handler}>
+        <Box
+            w="100%"
+            h="100%"
+            mih={0}
+            onContextMenu={handler}
+        >
             <MemoizedTorrentContextMenu
                 contextMenuInfo={info}
                 setContextMenuInfo={setInfo}
@@ -732,18 +609,20 @@ export function TorrentTable(props: {
                 onRowDoubleClick={onRowDoubleClick}
             />
             <TrguiTable<Torrent>
-                {...{
-                    tablename: "torrents",
-                    columns,
-                    data: props.torrents,
-                    getRowId,
-                    selected,
-                    selectedReducer: props.selectedReducer,
-                    setCurrent: props.setCurrentTorrent,
-                    onVisibilityChange,
-                    onRowDoubleClick,
-                    scrollToRow: props.scrollToRow,
-                }}
+                key={props.relationSourceId ?? "all"}
+                tablename="torrents"
+                temporarySettings={temporarySettings}
+                scrollPosition={props.scrollPosition}
+                emptyMessage={props.emptyMessage}
+                columns={columns}
+                data={props.torrents}
+                getRowId={getRowId}
+                selected={selected}
+                selectedReducer={props.selectedReducer}
+                setCurrent={props.setCurrentTorrent}
+                onVisibilityChange={onVisibilityChange}
+                onRowDoubleClick={onRowDoubleClick}
+                scrollToRow={props.scrollToRow}
             />
         </Box>
     );
@@ -761,343 +640,238 @@ function TorrentContextMenu(props: {
     const rpcVersion = useServerRpcVersion();
 
     const { onRowDoubleClick } = props;
-    const onOpen = useCallback(
-        (reveal: boolean) => {
-            const torrent = serverData.torrents.find(
-                (t) => t.id === serverData.current,
-            );
-            if (torrent === undefined) return;
-            onRowDoubleClick(torrent, reveal);
-        },
-        [onRowDoubleClick, serverData],
-    );
+    const onOpen = useCallback((reveal: boolean) => {
+        const torrent = serverData.torrents.find((t) => t.id === serverData.current);
+        if (torrent === undefined) return;
+        onRowDoubleClick(torrent, reveal);
+    }, [onRowDoubleClick, serverData]);
 
     const mutate = useTorrentAction();
 
-    const torrentAction = useCallback(
-        (method: TorrentActionMethodsType, successMessage: string) => {
-            mutate(
-                {
-                    method,
-                    torrentIds: Array.from(serverSelected),
+    const torrentAction = useCallback((method: TorrentActionMethodsType, successMessage: string) => {
+        mutate(
+            {
+                method,
+                torrentIds: Array.from(serverSelected),
+            },
+            {
+                onSuccess: () => {
+                    notifications.show({
+                        message: successMessage,
+                        color: "green",
+                    });
                 },
-                {
-                    onSuccess: () => {
-                        notifications.show({
-                            message: successMessage,
-                            color: "green",
-                        });
-                    },
-                },
-            );
-        },
-        [mutate, serverSelected],
-    );
+            },
+        );
+    }, [mutate, serverSelected]);
 
-    const [queueSubmenuOpened, setQueueSubmenuOpened] = useState(false);
-    const queueRef = useRef<HTMLButtonElement>(null);
-    const [queueItemRect, setQueueItemRect] = useState<DOMRect>(
-        () => new DOMRect(0, -100, 0, 0),
-    );
+    const copySelected = useCallback((field: "magnetLink" | "name" | "downloadDir" | "fullPath") => {
+        const values = new Set<string>();
+        for (const torrent of serverData.torrents) {
+            if (!serverSelected.has(torrent.id)) continue;
+            values.add(field === "fullPath"
+                ? ensurePathDelimiter(torrent.downloadDir) + torrent.name
+                : field === "downloadDir" ? directoryForClipboard(torrent.downloadDir) : torrent[field]);
+        }
+        if (values.size === 0) return;
 
-    const openQueueSubmenu = useCallback(() => {
-        if (queueRef.current == null || serverSelected.size === 0) return;
-        setQueueItemRect(queueRef.current.getBoundingClientRect());
-        setQueueSubmenuOpened(true);
-    }, [serverSelected]);
-
-    const closeQueueSubmenu = useCallback(() => {
-        setQueueSubmenuOpened(false);
-        setQueueItemRect(new DOMRect(0, -100, 0, 0));
-    }, []);
-
-    const copyMagnetLinks = useCallback(() => {
-        if (serverSelected.size === 0) return;
-
-        const links = serverData.torrents
-            .filter((t) => serverSelected.has(t.id))
-            .map((t) => t.magnetLink);
-
-        copyToClipboard(links.join("\n"));
-
+        copyToClipboard(Array.from(values).join("\n"));
         notifications.show({
-            message: `Magnet ${
-                serverSelected.size > 1 ? "links" : "link"
-            } copied to clipboard`,
+            message: field === "magnetLink"
+                ? t(values.size > 1 ? "torrents.notifications.magnetCopiedMulti" : "torrents.notifications.magnetCopiedSingle")
+                : t("torrents.notifications.copied"),
             color: "green",
         });
-    }, [serverData.torrents, serverSelected]);
+    }, [serverData.torrents, serverSelected, t]);
 
     const hk = useHotkeysContext();
 
     useEffect(() => {
-        hk.handlers.copyToClipboard = copyMagnetLinks;
-        return () => {
-            hk.handlers.copyToClipboard = () => {};
+        hk.handlers.copyToClipboard = () => {
+            copySelected("magnetLink");
         };
-    }, [copyMagnetLinks, hk]);
+        return () => {
+            hk.handlers.copyToClipboard = () => { };
+        };
+    }, [copySelected, hk]);
 
     const theme = useMantineTheme();
 
     return (
-        <>
-            <Menu
-                openDelay={100}
-                closeDelay={400}
-                opened={queueSubmenuOpened}
-                onChange={setQueueSubmenuOpened}
-                middlewares={{ shift: true, flip: true }}
-                position="right-start"
-                zIndex={301}
-            >
-                <Portal>
-                    <Box
-                        onMouseDown={closeQueueSubmenu}
-                        sx={{
-                            position: "absolute",
-                            left: 0,
-                            top: 0,
-                            height: "100vh",
-                            width: "100vw",
-                            zIndex: queueSubmenuOpened ? 100 : -1,
-                        }}
-                    />
-                    <Menu.Target>
-                        <Button
-                            unstyled
-                            sx={{
-                                position: "absolute",
-                                border: 0,
-                                padding: 0,
-                                background: "transparent",
-                            }}
-                            style={{
-                                left: queueItemRect.x,
-                                top: queueItemRect.y,
-                                width: `calc(${queueItemRect.width}px + 0.5em)`,
-                                height: queueItemRect.height,
-                            }}
-                        />
-                    </Menu.Target>
-                    <Menu.Dropdown miw="10rem">
-                        <Menu.Item
-                            onClick={() => {
-                                torrentAction(
-                                    "queue-move-top",
-                                    t("tables.torrents.notifications.queueUpdated"),
-                                );
-                            }}
-                            icon={<Icon.ChevronDoubleUp size="1.1rem" />}
-                        >
-                            {t("tables.torrents.contextMenu.moveToTop")}
-                        </Menu.Item>
-                        <Menu.Item
-                            onClick={() => {
-                                torrentAction(
-                                    "queue-move-up",
-                                    t("tables.torrents.notifications.queueUpdated"),
-                                );
-                            }}
-                            icon={<Icon.ChevronUp size="1.1rem" />}
-                        >
-                            {t("tables.torrents.contextMenu.moveUp")}
-                        </Menu.Item>
-                        <Menu.Item
-                            onClick={() => {
-                                torrentAction(
-                                    "queue-move-down",
-                                    t("tables.torrents.notifications.queueUpdated"),
-                                );
-                            }}
-                            icon={<Icon.ChevronDown size="1.1rem" />}
-                        >
-                            {t("tables.torrents.contextMenu.moveDown")}
-                        </Menu.Item>
-                        <Menu.Item
-                            onClick={() => {
-                                torrentAction(
-                                    "queue-move-bottom",
-                                    t("tables.torrents.notifications.queueUpdated"),
-                                );
-                            }}
-                            icon={<Icon.ChevronDoubleDown size="1.1rem" />}
-                        >
-                            {t("tables.torrents.contextMenu.moveToBottom")}
-                        </Menu.Item>
-                    </Menu.Dropdown>
-                </Portal>
-            </Menu>
-            <ContextMenu
-                contextMenuInfo={props.contextMenuInfo}
-                setContextMenuInfo={props.setContextMenuInfo}
-            >
-                <Box miw="14rem">
-                    {TAURI && (
-                        <>
-                            <Menu.Item
-                                onClick={() => {
-                                    onOpen(false);
-                                }}
-                                onMouseEnter={closeQueueSubmenu}
-                                icon={<Icon.BoxArrowUpRight size="1.1rem" />}
-                                disabled={serverData.current === undefined}
-                            >
-                                <Text weight="bold">
-                                    {t("tables.torrents.contextMenu.open")}
-                                </Text>
-                            </Menu.Item>
-                            <Menu.Item
-                                onClick={() => {
-                                    onOpen(true);
-                                }}
-                                onMouseEnter={closeQueueSubmenu}
-                                icon={<Icon.Folder2Open size="1.1rem" />}
-                                disabled={serverData.current === undefined}
-                            >
-                                <Text>{t("tables.torrents.contextMenu.openFolder")}</Text>
-                            </Menu.Item>
-                            <Menu.Divider />
-                        </>
-                    )}
+        <ContextMenu contextMenuInfo={props.contextMenuInfo} setContextMenuInfo={props.setContextMenuInfo}>
+            <Box miw="14rem">
+                {TAURI && <>
                     <Menu.Item
-                        onClick={() => {
-                            torrentAction(
-                                "torrent-start-now",
-                                t("tables.torrents.notifications.started"),
-                            );
-                        }}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.LightningFill size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
+                        onClick={() => { onOpen(false); }}
+                        leftSection={<Icon.BoxArrowUpRight size="1.1rem" />}
+                        disabled={serverData.current === undefined}
                     >
-                        {t("tables.torrents.contextMenu.forceStart")}
+                        <Text fw="bold">{t("torrents.menu.open")}</Text>
                     </Menu.Item>
                     <Menu.Item
-                        onClick={() => {
-                            torrentAction(
-                                "torrent-start",
-                                t("tables.torrents.notifications.started"),
-                            );
-                        }}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.PlayCircleFill size="1.1rem" />}
-                        rightSection={<Kbd>F3</Kbd>}
-                        disabled={serverSelected.size === 0}
+                        onClick={() => { onOpen(true); }}
+                        leftSection={<Icon.Folder2Open size="1.1rem" />}
+                        disabled={serverData.current === undefined}
                     >
-                        {t("tables.torrents.contextMenu.start")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => {
-                            torrentAction(
-                                "torrent-stop",
-                                t("tables.torrents.notifications.stopped"),
-                            );
-                        }}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.PauseCircleFill size="1.1rem" />}
-                        rightSection={<Kbd>F4</Kbd>}
-                        disabled={serverSelected.size === 0}
-                    >
-                        {t("tables.torrents.contextMenu.pause")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => {
-                            torrentAction(
-                                "torrent-verify",
-                                t("tables.torrents.notifications.verificationStarted"),
-                            );
-                        }}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.CheckAll size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
-                    >
-                        {t("tables.torrents.contextMenu.verify")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => {
-                            torrentAction(
-                                "torrent-reannounce",
-                                t("tables.torrents.notifications.reannounced"),
-                            );
-                        }}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.Wifi size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
-                    >
-                        {t("tables.torrents.contextMenu.reannounce")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={copyMagnetLinks}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.MagnetFill size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
-                        rightSection={<Kbd>{`${modKeyString()} C`}</Kbd>}
-                    >
-                        {serverSelected.size > 1
-                            ? t("tables.torrents.contextMenu.copyMagnetLinks")
-                            : t("tables.torrents.contextMenu.copyMagnetLink")}
-                    </Menu.Item>
-                    <Menu.Item
-                        ref={queueRef}
-                        icon={<Icon.ThreeDots size="1.1rem" />}
-                        rightSection={<Icon.ChevronRight size="0.8rem" />}
-                        onMouseEnter={openQueueSubmenu}
-                        disabled={serverSelected.size === 0}
-                    >
-                        {t("tables.torrents.contextMenu.queue")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => props.modals.current?.move()}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.FolderFill size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
-                        rightSection={<Kbd>F6</Kbd>}
-                    >
-                        {t("tables.torrents.contextMenu.move")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => props.modals.current?.setLabels()}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={<Icon.TagsFill size="1.1rem" />}
-                        disabled={serverSelected.size === 0}
-                        rightSection={<Kbd>F7</Kbd>}
-                    >
-                        {t("tables.torrents.contextMenu.setLabels")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => props.modals.current?.remove()}
-                        onMouseEnter={closeQueueSubmenu}
-                        icon={
-                            <Icon.XCircleFill size="1.1rem" color={theme.colors.red[6]} />
-                        }
-                        disabled={serverSelected.size === 0}
-                        rightSection={<Kbd>del</Kbd>}
-                    >
-                        {t("tables.torrents.contextMenu.remove")}
+                        <Text>{t("torrents.menu.openFolder")}</Text>
                     </Menu.Item>
                     <Menu.Divider />
-                    <Menu.Item
-                        onClick={() => props.modals.current?.editTrackers()}
-                        icon={<Icon.Wifi size="1.1rem" />}
-                        onMouseEnter={closeQueueSubmenu}
-                        disabled={
-                            serverSelected.size === 0 ||
-              (serverSelected.size > 1 && rpcVersion < 17)
-                        }
-                    >
-                        {t("tables.torrents.contextMenu.trackers")}
-                    </Menu.Item>
-                    <Menu.Item
-                        onClick={() => props.modals.current?.editTorrent()}
-                        icon={<Icon.GearFill size="1.1rem" />}
-                        onMouseEnter={closeQueueSubmenu}
-                        disabled={serverSelected.size === 0}
-                    >
-                        {t("tables.torrents.contextMenu.properties")}
-                    </Menu.Item>
-                </Box>
-            </ContextMenu>
-        </>
+                </>}
+                <Menu.Item
+                    onClick={() => { torrentAction("torrent-start-now", t("torrents.notifications.torrentsStarted")); }}
+                    leftSection={<Icon.LightningFill size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.forceStart")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => { torrentAction("torrent-start", t("torrents.notifications.torrentsStarted")); }}
+                    leftSection={<Icon.PlayCircleFill size="1.1rem" />}
+                    rightSection={<Kbd>F3</Kbd>}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.start")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => { torrentAction("torrent-stop", t("torrents.notifications.torrentsStopped")); }}
+                    leftSection={<Icon.PauseCircleFill size="1.1rem" />}
+                    rightSection={<Kbd>F4</Kbd>}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.pause")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => { torrentAction("torrent-verify", t("torrents.notifications.torrentsVerifying")); }}
+                    leftSection={<Icon.CheckAll size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.verify")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => { torrentAction("torrent-reannounce", t("torrents.notifications.torrentsReannounced")); }}
+                    leftSection={<Icon.Wifi size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.reannounce")}
+                </Menu.Item>
+                <Menu.Sub openDelay={120} closeDelay={150}>
+                    <Menu.Sub.Target>
+                        <Menu.Sub.Item
+                            leftSection={<Icon.Copy size="1.1rem" />}
+                            rightSection={<Icon.ChevronRight size="0.8rem" />}
+                            disabled={serverSelected.size === 0}
+                        >
+                            {t("native.copy")}
+                        </Menu.Sub.Item>
+                    </Menu.Sub.Target>
+                    <Menu.Sub.Dropdown>
+                        <Menu.Item
+                            onClick={() => { copySelected("magnetLink"); }}
+                            leftSection={<Icon.MagnetFill size="1.1rem" />}
+                            rightSection={<Kbd>{`${modKeyString()} C`}</Kbd>}
+                        >
+                            {t("torrents.menu.magnetLink")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("name"); }}
+                            leftSection={<Icon.FileEarmarkText size="1.1rem" />}
+                        >
+                            {t("torrents.columns.name")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("downloadDir"); }}
+                            leftSection={<Icon.Folder size="1.1rem" />}
+                        >
+                            {t("torrents.menu.downloadDir")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { copySelected("fullPath"); }}
+                            leftSection={<Icon.FolderSymlink size="1.1rem" />}
+                        >
+                            {t("torrents.menu.fullPath")}
+                        </Menu.Item>
+                    </Menu.Sub.Dropdown>
+                </Menu.Sub>
+                <Menu.Sub openDelay={120} closeDelay={150}>
+                    <Menu.Sub.Target>
+                        <Menu.Sub.Item
+                            leftSection={<Icon.ThreeDots size="1.1rem" />}
+                            rightSection={<Icon.ChevronRight size="0.8rem" />}
+                            disabled={serverSelected.size === 0}
+                        >
+                            {t("torrents.menu.queue")}
+                        </Menu.Sub.Item>
+                    </Menu.Sub.Target>
+
+                    <Menu.Sub.Dropdown>
+                        <Menu.Item
+                            onClick={() => { torrentAction("queue-move-top", t("torrents.notifications.torrentsQueueUpdated")); }}
+                            leftSection={<Icon.ChevronDoubleUp size="1.1rem" />}
+                        >
+                            {t("torrents.menu.queueMoveTop")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { torrentAction("queue-move-up", t("torrents.notifications.torrentsQueueUpdated")); }}
+                            leftSection={<Icon.ChevronUp size="1.1rem" />}
+                        >
+                            {t("torrents.menu.queueMoveUp")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { torrentAction("queue-move-down", t("torrents.notifications.torrentsQueueUpdated")); }}
+                            leftSection={<Icon.ChevronDown size="1.1rem" />}
+                        >
+                            {t("torrents.menu.queueMoveDown")}
+                        </Menu.Item>
+                        <Menu.Item
+                            onClick={() => { torrentAction("queue-move-bottom", t("torrents.notifications.torrentsQueueUpdated")); }}
+                            leftSection={<Icon.ChevronDoubleDown size="1.1rem" />}
+                        >
+                            {t("torrents.menu.queueMoveBottom")}
+                        </Menu.Item>
+                    </Menu.Sub.Dropdown>
+                </Menu.Sub>
+
+                <Menu.Item
+                    onClick={() => props.modals.current?.move()}
+                    leftSection={<Icon.FolderFill size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                    rightSection={<Kbd>F6</Kbd>}
+                >
+                    {t("torrents.menu.move")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => props.modals.current?.setLabels()}
+                    leftSection={<Icon.TagsFill size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                    rightSection={<Kbd>F7</Kbd>}
+                >
+                    {t("torrents.menu.setLabels")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => props.modals.current?.remove()}
+                    leftSection={<Icon.XCircleFill size="1.1rem" color={theme.colors.red[6]} />}
+                    disabled={serverSelected.size === 0}
+                    rightSection={<Kbd>del</Kbd>}
+                >
+                    {t("torrents.menu.remove")}
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item
+                    onClick={() => props.modals.current?.editTrackers()}
+                    leftSection={<Icon.Wifi size="1.1rem" />}
+                    disabled={serverSelected.size === 0 || (serverSelected.size > 1 && rpcVersion < 17)}
+                >
+                    {t("torrents.menu.trackers")}
+                </Menu.Item>
+                <Menu.Item
+                    onClick={() => props.modals.current?.editTorrent()}
+                    leftSection={<Icon.GearFill size="1.1rem" />}
+                    disabled={serverSelected.size === 0}
+                >
+                    {t("torrents.menu.properties")}
+                </Menu.Item>
+            </Box>
+        </ContextMenu>
     );
 }
 

@@ -16,28 +16,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { Styles, TextInputStylesNames } from "@mantine/core";
-import {
-    Box,
-    Button,
-    Checkbox,
-    Flex,
-    Group,
-    Slider,
-    Text,
-    TextInput,
-    Textarea,
-    useMantineColorScheme,
-} from "@mantine/core";
+import { Box, Button, Checkbox, Flex, Group, Slider, Text, TextInput, Textarea, useMantineColorScheme } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { appVersion } from "./modals/version";
 import { ProgressBar } from "./progressbar";
 import { bytesToHumanReadableStr } from "trutil";
-const { appWindow, invoke, dialogOpen, dialogSave } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+import classes from "./createtorrentform.module.css";
+const { appWindow, invoke, dialogOpen, dialogSave } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 interface FormValues {
     path: string,
@@ -51,18 +38,10 @@ interface FormValues {
     version: string,
 }
 
-const textAreaStyles: Styles<TextInputStylesNames, Record<string, unknown>> = {
-    root: {
-        flexGrow: 1,
-        display: "flex",
-        flexDirection: "column",
-    },
-    wrapper: {
-        flexGrow: 1,
-    },
-    input: {
-        height: "100%",
-    },
+const textAreaClassNames = {
+    root: classes.textAreaRoot,
+    wrapper: classes.textAreaWrapper,
+    input: classes.textAreaInput,
 };
 
 const byteLabel = (b: number) => {
@@ -71,9 +50,9 @@ const byteLabel = (b: number) => {
     return `${b} B`;
 };
 
-interface PassEventData {
-    from: string,
-    payload: string,
+export interface CreateTorrentFormProps {
+    colorScheme: "dark" | "light",
+    defaultTrackers: string[],
 }
 
 interface CreateCheckResult {
@@ -98,10 +77,9 @@ interface InfobarState {
     hash: string,
 }
 
-export default function CreateTorrentForm() {
+export default function CreateTorrentForm({ colorScheme, defaultTrackers }: CreateTorrentFormProps) {
     const { t } = useTranslation();
-    const { toggleColorScheme } = useMantineColorScheme();
-    const [defaultTrackers, setDefaultTrackers] = useState<string[]>([]);
+    const { setColorScheme } = useMantineColorScheme();
     const [pieces, setPieces] = useState({
         done: 0,
         total: 0,
@@ -111,6 +89,12 @@ export default function CreateTorrentForm() {
         error: "",
         hash: "",
     });
+
+    useEffect(() => {
+        const title = t("createTorrent.title");
+        document.title = title;
+        void appWindow.setTitle(title);
+    }, [t]);
 
     const form = useForm<FormValues>({
         initialValues: {
@@ -127,159 +111,123 @@ export default function CreateTorrentForm() {
     });
 
     useEffect(() => {
-        void appWindow.once<PassEventData>(
-            "pass-from-window",
-            ({ payload: data }) => {
-                const { colorScheme, defaultTrackers } = JSON.parse(data.payload);
-                toggleColorScheme(colorScheme);
-                setDefaultTrackers(defaultTrackers);
-            },
-        );
-        void invoke("pass_to_window", { to: "main", payload: "ready" });
-    }, [toggleColorScheme]);
+        setColorScheme(colorScheme);
+    }, [colorScheme, setColorScheme]);
 
     const { setFieldValue } = form;
 
-    const setPathAndCalculate = useCallback(
-        (path: string[] | string | null) => {
-            if (typeof path !== "string") return;
-            setFieldValue("path", path);
-            const name = path.split(/[\\/]/).pop() ?? "";
-            setFieldValue("name", name);
+    const setPathAndCalculate = useCallback((path: string[] | string | null) => {
+        if (typeof path !== "string") return;
+        setFieldValue("path", path);
+        const name = path.split(/[\\/]/).pop() ?? "";
+        setFieldValue("name", name);
+        setState({
+            state: "calculating",
+            error: "",
+            hash: "",
+        });
+        invoke<GetFileStatsResult>("get_file_stats", { path }).then((sizes) => {
+            if (sizes.files === -1) {
+                setState({
+                    state: "error",
+                    error: t("createTorrent.errors.calculateSizes"),
+                    hash: "",
+                });
+                return;
+            }
             setState({
-                state: "calculating",
+                state: "sizes",
+                sizes,
                 error: "",
                 hash: "",
             });
-            invoke<GetFileStatsResult>("get_file_stats", { path })
-                .then((sizes) => {
-                    if (sizes.files === -1) {
-                        setState({
-                            state: "error",
-                            error: t("createtorrent.error.calculateSizes"),
-                            hash: "",
-                        });
-                        return;
-                    }
-                    setState({
-                        state: "sizes",
-                        sizes,
-                        error: "",
-                        hash: "",
-                    });
-                    // suggest appropriate piece size
-                    let pieceLength = Math.ceil(Math.log2(sizes.size / 2000));
-                    if (pieceLength < 18) pieceLength = 18; // at least 256KB
-                    if (pieceLength > 24) pieceLength = 24; // at most 16MB
-                    setFieldValue("pieceLength", 2 ** pieceLength);
-                })
-                .catch((error) => {
-                    setState({ state: "error", error, hash: "" });
-                    clearInterval(timer.current);
-                });
-        },
-        [setFieldValue, t],
-    );
+            // suggest appropriate piece size
+            let pieceLength = Math.ceil(Math.log2(sizes.size / 2000));
+            if (pieceLength < 18) pieceLength = 18; // at least 256KB
+            if (pieceLength > 24) pieceLength = 24; // at most 16MB
+            setFieldValue("pieceLength", 2 ** pieceLength);
+        }).catch((error) => {
+            setState({ state: "error", error, hash: "" });
+            clearInterval(timer.current);
+        });
+    }, [setFieldValue, t]);
 
     const onBrowseFile = useCallback(() => {
         dialogOpen({
-            title: t("createtorrent.dialog.selectFile"),
+            title: t("createTorrent.dialog.selectFile"),
             defaultPath: form.values.path === "" ? undefined : form.values.path,
             multiple: false,
-        })
-            .then(setPathAndCalculate)
-            .catch(console.error);
+        }).then(setPathAndCalculate).catch(console.error);
     }, [form.values.path, setPathAndCalculate, t]);
 
     const onBrowseDirectory = useCallback(() => {
         dialogOpen({
-            title: t("createtorrent.dialog.selectDirectory"),
+            title: t("createTorrent.dialog.selectDirectory"),
             defaultPath: form.values.path === "" ? undefined : form.values.path,
             directory: true,
-        })
-            .then(setPathAndCalculate)
-            .catch(console.error);
+        }).then(setPathAndCalculate).catch(console.error);
     }, [form.values.path, setPathAndCalculate, t]);
 
     const timer = useRef(0);
 
     const onGenerate = useCallback(() => {
-        invoke("create_torrent", { info: form.values })
-            .then(() => {
-                clearInterval(timer.current);
+        invoke("create_torrent", { info: form.values }).then(() => {
+            clearInterval(timer.current);
 
-                timer.current = window.setInterval(() => {
-                    invoke<CreateCheckResult>("check_create_torrent")
-                        .then((result) => {
-                            setState({ state: "generating", error: "", hash: "" });
-                            if (result.error !== undefined) {
-                                setState({ state: "error", error: result.error, hash: "" });
-                                clearInterval(timer.current);
-                            }
-                            if (result.complete !== undefined) {
-                                setState({ state: "done", error: "", hash: result.complete });
-                                clearInterval(timer.current);
-                            }
-                            if (result.notFound !== undefined) {
-                                setState({
-                                    state: "error",
-                                    error: t("createtorrent.error.notFound"),
-                                    hash: "",
-                                });
-                                clearInterval(timer.current);
-                            }
-                            if (result.inProgress !== undefined) {
-                                setPieces({
-                                    done: result.inProgress.hashed,
-                                    total: result.inProgress.total,
-                                });
-                            }
-                        })
-                        .catch((error) => {
-                            setState({ state: "error", error, hash: "" });
-                            clearInterval(timer.current);
-                        });
-                }, 500);
-            })
-            .catch((error) => {
-                setState({ state: "error", error, hash: "" });
-            });
+            timer.current = window.setInterval(() => {
+                invoke<CreateCheckResult>("check_create_torrent").then((result) => {
+                    setState({ state: "generating", error: "", hash: "" });
+                    if (result.error !== undefined) {
+                        setState({ state: "error", error: result.error, hash: "" });
+                        clearInterval(timer.current);
+                    }
+                    if (result.complete !== undefined) {
+                        setState({ state: "done", error: "", hash: result.complete });
+                        clearInterval(timer.current);
+                    }
+                    if (result.notFound !== undefined) {
+                        setState({ state: "error", error: t("createTorrent.errors.notFound"), hash: "" });
+                        clearInterval(timer.current);
+                    }
+                    if (result.inProgress !== undefined) {
+                        setPieces({ done: result.inProgress.hashed, total: result.inProgress.total });
+                    }
+                }).catch((error) => {
+                    setState({ state: "error", error, hash: "" });
+                    clearInterval(timer.current);
+                });
+            }, 500);
+        }).catch((error) => {
+            setState({ state: "error", error, hash: "" });
+        });
     }, [form.values, t]);
 
     const onCancel = useCallback(() => {
         clearInterval(timer.current);
-        invoke("cancel_create_torrent")
-            .then(() => {
-                setState({ state: "idle", error: "", hash: "" });
-            })
-            .catch((error) => {
-                setState({ state: "error", error, hash: "" });
-            });
+        invoke("cancel_create_torrent").then(() => {
+            setState({ state: "idle", error: "", hash: "" });
+        }).catch((error) => {
+            setState({ state: "error", error, hash: "" });
+        });
     }, []);
 
     const onSave = useCallback(() => {
         dialogSave({
-            title: t("createtorrent.dialog.saveTorrentFile"),
+            title: t("createTorrent.dialog.saveTorrentFile"),
             defaultPath: form.values.name,
-            filters: [
-                {
-                    name: "Torrent",
-                    extensions: ["torrent"],
-                },
-            ],
-        })
-            .then((path) => {
-                if (path != null) {
-                    invoke("save_create_torrent", { path })
-                        .then(() => {
-                            setState({ state: "idle", error: "", hash: "" });
-                        })
-                        .catch((error) => {
-                            setState({ state: "error", error, hash: "" });
-                        });
-                }
-            })
-            .catch(console.error);
+            filters: [{
+                name: t("modals.common.torrentFile"),
+                extensions: ["torrent"],
+            }],
+        }).then((path) => {
+            if (path != null) {
+                invoke("save_create_torrent", { path }).then(() => {
+                    setState({ state: "idle", error: "", hash: "" });
+                }).catch((error) => {
+                    setState({ state: "error", error, hash: "" });
+                });
+            }
+        }).catch(console.error);
     }, [form.values.name, t]);
 
     const addDefaultTrackers = useCallback(() => {
@@ -291,36 +239,39 @@ export default function CreateTorrentForm() {
     const browseDisabled = ["calculating", "generating"].includes(state.state);
 
     return (
-        <Flex direction="column" h="100%" w="100%" p="lg" gap="lg">
+        <Flex
+            direction="column"
+            h="100%"
+            w="100%"
+            p="lg"
+            gap="md"
+        >
             <Group align="flex-end">
                 <TextInput
-                    label={t("createtorrent.selectFileOrDirectory")}
+                    label={t("createTorrent.selectFileOrDirectory")}
                     {...form.getInputProps("path")}
-                    styles={{ root: { flexGrow: 1 } }}
+                    style={{ flexGrow: 1 }}
                     readOnly
                     autoComplete="off"
                     autoCorrect="off"
                     autoCapitalize="off"
                     spellCheck="false"
                 />
-                <Button onClick={onBrowseFile} disabled={browseDisabled}>
-                    {t("createtorrent.file")}
-                </Button>
-                <Button onClick={onBrowseDirectory} disabled={browseDisabled}>
-                    {t("createtorrent.directory")}
-                </Button>
+                <Button onClick={onBrowseFile} disabled={browseDisabled}>{t("createTorrent.file")}</Button>
+                <Button onClick={onBrowseDirectory} disabled={browseDisabled}>{t("createTorrent.directory")}</Button>
             </Group>
             <TextInput
-                label={t("createtorrent.torrentName")}
+                label={t("createTorrent.torrentName")}
                 {...form.getInputProps("name")}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck="false"
             />
-            <Text fz="sm">{t("createtorrent.pieceSize")}</Text>
+            <Text fz="sm">{t("createTorrent.pieceSize")}</Text>
             <Slider
                 pt="2.5rem"
+                mt="-0.5rem"
                 pb="0.5rem"
                 px="1rem"
                 scale={(v) => 2 ** v}
@@ -330,16 +281,14 @@ export default function CreateTorrentForm() {
                 labelAlwaysOn
                 label={byteLabel}
                 value={Math.log2(form.values.pieceLength)}
-                onChange={(value) => {
-                    form.setFieldValue("pieceLength", 2 ** value);
-                }}
+                onChange={(value) => { form.setFieldValue("pieceLength", 2 ** value); }}
             />
             <TextInput
-                label={t("createtorrent.comment")}
+                label={t("createTorrent.comment")}
                 {...form.getInputProps("comment")}
             />
             <TextInput
-                label={t("createtorrent.source")}
+                label={t("createTorrent.source")}
                 {...form.getInputProps("source")}
                 autoComplete="off"
                 autoCorrect="off"
@@ -347,83 +296,54 @@ export default function CreateTorrentForm() {
                 spellCheck="false"
             />
             <Checkbox
-                label={t("createtorrent.privateTorrent")}
+                label={t("createTorrent.privateTorrent")}
                 {...form.getInputProps("private", { type: "checkbox" })}
             />
             <Group align="flex-end">
-                <Box sx={{ flexGrow: 1 }}>{t("createtorrent.trackerList")}</Box>
-                <Button onClick={addDefaultTrackers}>
-                    {t("createtorrent.addDefaultList")}
-                </Button>
+                <Box style={{ flexGrow: 1 }}>{t("createTorrent.trackerList")}</Box>
+                <Button onClick={addDefaultTrackers}>{t("createTorrent.addDefaultList")}</Button>
             </Group>
             <Textarea
-                styles={textAreaStyles}
+                classNames={textAreaClassNames}
                 value={form.values.announceList.join("\n")}
-                onChange={(e) => {
-                    form.setFieldValue("announceList", e.target.value.split("\n"));
-                }}
+                onChange={(e) => { form.setFieldValue("announceList", e.target.value.split("\n")); }}
             />
             <Textarea
-                styles={textAreaStyles}
-                label={t("createtorrent.webSeeds")}
+                classNames={textAreaClassNames}
+                label={t("createTorrent.webSeeds")}
                 value={form.values.urlList.join("\n")}
-                onChange={(e) => {
-                    form.setFieldValue("urlList", e.target.value.split("\n"));
-                }}
+                onChange={(e) => { form.setFieldValue("urlList", e.target.value.split("\n")); }}
             />
             <Box h="1.5rem">
-                {state.state === "error" && <Text color="red">{state.error}</Text>}
-                {state.state === "calculating" && (
-                    <Text>{t("createtorrent.calculatingSizes")}</Text>
-                )}
-                {state.state === "sizes" && (
-                    <Text>
-                        {`${t("createtorrent.fileCount", {
+                {state.state === "error"
+                    && <Text c="red">{state.error}</Text>}
+                {state.state === "calculating"
+                    && <Text>{t("createTorrent.calculating")}</Text>}
+                {state.state === "sizes"
+                    && <Text>
+                        {t("createTorrent.fileSummary", {
                             count: state.sizes?.files ?? 1,
-                        })}, `}
-                        {`${bytesToHumanReadableStr(state.sizes?.size ?? 0)}, `}
-                        {t("createtorrent.pieces", {
-                            count: Math.ceil(
-                                (state.sizes?.size ?? 0) / form.values.pieceLength,
-                            ),
+                            size: bytesToHumanReadableStr(state.sizes?.size ?? 0),
+                            pieces: t("createTorrent.pieceCount", { count: Math.ceil((state.sizes?.size ?? 0) / form.values.pieceLength) }),
                         })}
-                    </Text>
-                )}
-                {state.state === "generating" && (
-                    <ProgressBar
+                    </Text>}
+                {state.state === "generating"
+                    && <ProgressBar
                         now={pieces.done}
                         max={Math.max(pieces.total, 1)}
-                        label={t("createtorrent.hashing", {
-                            done: pieces.done,
-                            total: pieces.total,
-                        })}
+                        label={t("createTorrent.hashing", { done: pieces.done, total: pieces.total })}
                         animate
-                    />
-                )}
-                {state.state === "done" && (
-                    <Text>{t("createtorrent.infohash", { hash: state.hash })}</Text>
-                )}
+                    />}
+                {state.state === "done"
+                    && <Text>{t("createTorrent.infohash", { hash: state.hash })}</Text>}
             </Box>
-            <Group position="center">
-                {["idle", "error", "calculating", "sizes"].includes(state.state) && (
-                    <Button
-                        miw="10rem"
-                        onClick={onGenerate}
-                        disabled={state.state === "calculating"}
-                    >
-                        {t("createtorrent.generate")}
-                    </Button>
-                )}
-                {state.state === "generating" && (
-                    <Button miw="10rem" onClick={onCancel} color="red">
-                        {t("createtorrent.cancel")}
-                    </Button>
-                )}
-                {state.state === "done" && (
-                    <Button miw="10rem" onClick={onSave} color="green">
-                        {t("createtorrent.save")}
-                    </Button>
-                )}
+            <Group justify="center">
+                {(["idle", "error", "calculating", "sizes"].includes(state.state))
+                    && <Button miw="10rem" onClick={onGenerate} disabled={state.state === "calculating"}>{t("createTorrent.generate")}</Button>}
+                {state.state === "generating"
+                    && <Button miw="10rem" onClick={onCancel} color="red">{t("createTorrent.cancel")}</Button>}
+                {state.state === "done"
+                    && <Button miw="10rem" onClick={onSave} color="green">{t("createTorrent.save")}</Button>}
             </Group>
         </Flex>
     );

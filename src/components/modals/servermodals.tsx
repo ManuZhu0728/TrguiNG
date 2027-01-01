@@ -17,20 +17,22 @@
  */
 
 import { useDisclosure } from "@mantine/hooks";
-import React, { memo, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import React, { memo, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { EditLabelsModal } from "./editlabels";
 import { RemoveModal } from "./remove";
 import { MoveModal } from "./move";
-import { AddMagnet, AddTorrent } from "./add";
+import { AddMagnet, AddTorrent, type TorrentSource } from "./add";
 import { DaemonSettingsModal } from "./daemon";
 import { EditTorrent } from "./edittorrent";
 import type { ServerTabsRef } from "components/servertabs";
 import { EditTrackers } from "./edittrackers";
+import { ConfigContext } from "config";
 const { TAURI, appWindow } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 export interface ModalCallbacks {
     setLabels: () => void,
     remove: () => void,
+    removeWithData: () => void,
     move: () => void,
     addMagnet: () => void,
     addTorrent: () => void,
@@ -69,11 +71,14 @@ if (urlAddParam != null && urlAddParam !== "") {
 }
 
 const ServerModals = React.forwardRef<ModalCallbacks, ServerModalsProps>(function ServerModals(props, ref) {
+    const config = useContext(ConfigContext);
     const [showAddMagnetModal, { open: openAddMagnetModal, close: closeAddMagnetModal }] = useDisclosure(false);
     const [showAddTorrentModal, { open: openAddTorrentModal, close: closeAddTorrentModal }] = useDisclosure(false);
+    const filesInputRef = useRef<HTMLInputElement>(null);
 
     const [showLabelsModal, openLabelsModal, closeLabelsModal] = usePausingModalState(props.runUpdates);
     const [showRemoveModal, openRemoveModal, closeRemoveModal] = usePausingModalState(props.runUpdates);
+    const [preselectDeleteData, setPreselectDeleteData] = useState<boolean>(false);
     const [showMoveModal, openMoveModal, closeMoveModal] = usePausingModalState(props.runUpdates);
     const [showDaemonSettingsModal, openDaemonSettingsModal, closeDaemonSettingsModal] = usePausingModalState(props.runUpdates);
     const [showEditTrackersModal, openEditTrackersModal, closeEditTrackersModal] = usePausingModalState(props.runUpdates);
@@ -81,47 +86,63 @@ const ServerModals = React.forwardRef<ModalCallbacks, ServerModalsProps>(functio
 
     useImperativeHandle(ref, () => ({
         setLabels: openLabelsModal,
-        remove: openRemoveModal,
+        remove: () => {
+            setPreselectDeleteData(false);
+            openRemoveModal();
+        },
+        removeWithData: () => {
+            setPreselectDeleteData(true);
+            openRemoveModal();
+        },
         move: openMoveModal,
         addMagnet: openAddMagnetModal,
-        addTorrent: openAddTorrentModal,
+        addTorrent: TAURI ? openAddTorrentModal : () => filesInputRef.current?.click(),
         daemonSettings: openDaemonSettingsModal,
         editTrackers: openEditTrackersModal,
         editTorrent: openEditTorrentModal,
     }));
 
     const [magnetLink, setMagnetLink] = useState<string>();
-    const [torrent, setTorrent] = useState<string | File>();
+    const [torrent, setTorrent] = useState<TorrentSource>();
 
-    const [addQueue, setAddQueue] = useState<Array<string | File>>(urlAddParam != null ? [urlAddParam] : []);
+    const [addQueue, setAddQueue] = useState<TorrentSource[]>(urlAddParam != null ? [urlAddParam] : []);
 
-    const enqueue = useCallback((paths: string[] | File[]) => {
-        setAddQueue([...addQueue, ...paths]);
-        void appWindow.show();
-        void appWindow.unminimize();
-        void appWindow.setFocus();
-        void appWindow.emit("window-shown");
-    }, [addQueue]);
+    const enqueue = useCallback((items: TorrentSource[]) => {
+        setAddQueue((queue) => [...queue, ...items]);
+        if (config.values.interface.grabFocusOnAdd) {
+            void appWindow.show();
+            void appWindow.unminimize();
+            void appWindow.setFocus();
+            void appWindow.emit("window-shown");
+        }
+    }, [config]);
+
+    const enqueueFiles = useCallback((files: FileList) => {
+        const torrents = [...files].filter((file) => file.name.toLowerCase().endsWith(".torrent"));
+        if (torrents.length > 0) enqueue([{ files: torrents }]);
+    }, [enqueue]);
 
     useEffect(() => {
         if (TAURI) {
-            const listenResult = appWindow.listen<string[]>("tauri://file-drop", (event) => {
-                const files = event.payload.filter((path) => path.toLowerCase().endsWith(".torrent"));
-                if (files.length > 0) enqueue(files);
+            const dropResult = appWindow.onDragDropEvent((event) => {
+                if (event.payload.type === "drop") {
+                    const files = event.payload.paths.filter((path) => path.toLowerCase().endsWith(".torrent"));
+                    if (files.length > 0) enqueue([files]);
+                }
             });
-
-            return () => { void listenResult.then((unlisten) => { unlisten(); }); };
+            return () => {
+                void dropResult.then((unlisten) => {
+                    unlisten();
+                });
+            };
         } else {
-            document.ondragover = (e) => { e.preventDefault(); };
+            document.ondragover = (e) => {
+                e.preventDefault();
+            };
             document.ondrop = (event) => {
                 event.preventDefault();
 
-                if (event.dataTransfer?.items !== undefined) {
-                    const files = [...event.dataTransfer.items]
-                        .filter((i) => i.kind === "file")
-                        .map((f) => f.getAsFile() as File);
-                    if (files.length > 0) enqueue(files);
-                }
+                if (event.dataTransfer !== null) enqueueFiles(event.dataTransfer.files);
             };
 
             return () => {
@@ -129,7 +150,7 @@ const ServerModals = React.forwardRef<ModalCallbacks, ServerModalsProps>(functio
                 document.ondrop = null;
             };
         }
-    }, [enqueue]);
+    }, [enqueue, enqueueFiles]);
 
     useEffect(() => {
         const listenResult = appWindow.listen<string>("app-arg", (event) => {
@@ -142,7 +163,9 @@ const ServerModals = React.forwardRef<ModalCallbacks, ServerModalsProps>(functio
         });
 
         return () => {
-            void listenResult.then((unlisten) => { unlisten(); });
+            void listenResult.then((unlisten) => {
+                unlisten();
+            });
         };
     }, [enqueue]);
 
@@ -172,38 +195,46 @@ const ServerModals = React.forwardRef<ModalCallbacks, ServerModalsProps>(functio
 
     const closeAddTorrentModalAndPop = useCallback(() => {
         closeAddTorrentModal();
-        if (torrent !== undefined && addQueue.length > 0 && addQueue[0] === torrent) {
-            setTorrent(undefined);
-            setAddQueue(addQueue.slice(1));
-        } else if (addQueue.length > 0) {
-            // kick the queue again
-            setAddQueue([...addQueue]);
-        }
-    }, [closeAddTorrentModal, addQueue, torrent]);
+        setTorrent(undefined);
+        if (torrent !== undefined) setAddQueue((queue) => queue.slice(1));
+    }, [closeAddTorrentModal, torrent]);
 
     return <>
-        <EditLabelsModal
-            opened={showLabelsModal} close={closeLabelsModal} />
+        <EditLabelsModal opened={showLabelsModal} close={closeLabelsModal} />
         <RemoveModal
-            opened={showRemoveModal} close={closeRemoveModal} />
-        <MoveModal
-            opened={showMoveModal} close={closeMoveModal} />
+            opened={showRemoveModal}
+            close={closeRemoveModal}
+            preselectDeleteData={preselectDeleteData}
+        />
+        <MoveModal opened={showMoveModal} close={closeMoveModal} />
         <AddMagnet
             serverName={props.serverName}
             uri={magnetLink}
             tabsRef={props.tabsRef}
-            opened={showAddMagnetModal} close={closeAddMagnetModalAndPop} />
+            opened={showAddMagnetModal}
+            close={closeAddMagnetModalAndPop}
+        />
+        {!TAURI && <input
+            ref={filesInputRef}
+            type="file"
+            accept=".torrent"
+            multiple
+            hidden
+            onChange={(event) => {
+                if (event.currentTarget.files !== null) enqueueFiles(event.currentTarget.files);
+                event.currentTarget.value = "";
+            }}
+        />}
         <AddTorrent
             serverName={props.serverName}
             uri={torrent}
             tabsRef={props.tabsRef}
-            opened={showAddTorrentModal} close={closeAddTorrentModalAndPop} />
-        <DaemonSettingsModal
-            opened={showDaemonSettingsModal} close={closeDaemonSettingsModal} />
-        <EditTrackers
-            opened={showEditTrackersModal} close={closeEditTrackersModal} />
-        <EditTorrent
-            opened={showEditTorrentModal} close={closeEditTorrentModal} />
+            opened={showAddTorrentModal}
+            close={closeAddTorrentModalAndPop}
+        />
+        <DaemonSettingsModal opened={showDaemonSettingsModal} close={closeDaemonSettingsModal} />
+        <EditTrackers opened={showEditTrackersModal} close={closeEditTrackersModal} />
+        <EditTorrent opened={showEditTorrentModal} close={closeEditTorrentModal} />
     </>;
 });
 

@@ -16,27 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { MantineTheme } from "@mantine/core";
-import {
-    ActionIcon,
-    Button,
-    Flex,
-    Kbd,
-    Menu,
-    TextInput,
-    useMantineTheme,
-} from "@mantine/core";
-import debounce from "lodash-es/debounce";
-import React, {
-    forwardRef,
-    memo,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { ActionIcon, Button, Flex, Kbd, Menu, TextInput, useComputedColorScheme } from "@mantine/core";
+import classes from "./toolbar.module.css";
+import clsx from "clsx";
+import React, { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as Icon from "react-bootstrap-icons";
 import PriorityIcon from "svg/icons/priority.svg";
 import type { PriorityNumberType } from "rpc/transmission";
@@ -53,49 +36,32 @@ import { useServerSelectedTorrents } from "rpc/torrent";
 import { ConfigContext } from "config";
 import { useTranslation } from "react-i18next";
 
-const { saveJsonFile, loadJsonFile } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { saveJsonFile, loadJsonFile } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
-interface ToolbarButtonProps
-    extends React.PropsWithChildren<React.ComponentPropsWithRef<"button">> {
+interface ToolbarButtonProps extends React.PropsWithChildren<React.ComponentPropsWithRef<"button">> {
     depressed?: boolean,
 }
 
-export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
-    function ToolbarButton(
-        { children, depressed, ...other }: ToolbarButtonProps,
-        ref,
-    ) {
-        return (
-            <Button
-                variant="light"
-                compact
-                h="2.5rem"
-                {...other}
-                ref={ref}
-                styles={(theme: MantineTheme) => ({
-                    root: {
-                        backgroundColor:
-              theme.colorScheme === "dark"
-                  ? theme.colors.gray[depressed === true ? 8 : 9]
-                  : theme.colors.gray[depressed === true ? 3 : 1],
-                        transform: depressed === true ? "scale(-1, 1)" : "none",
-                        color:
-              theme.colorScheme === "dark"
-                  ? theme.colors.gray[3]
-                  : theme.colors.gray[8],
-                    },
-                })}
-            >
-                {children}
-            </Button>
-        );
-    },
-);
+export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(function ToolbarButton(
+    { children, depressed, ...other }: ToolbarButtonProps, ref,
+) {
+    return (
+        <Button
+            variant="light"
+            size="compact-sm"
+            h="2.5rem"
+            {...other}
+            ref={ref}
+            className={clsx(classes.toolbarButton, { [classes.toolbarButtonDepressed]: depressed })}
+        >
+            {children}
+        </Button>
+    );
+});
 
 interface ToolbarProps {
-    setSearchTerms: (terms: string[]) => void,
+    searchRef: React.RefObject<HTMLInputElement>,
+    onSearch: (text: string) => void,
     modals: React.RefObject<ModalCallbacks>,
     altSpeedMode: boolean,
     extra?: React.ReactNode,
@@ -166,6 +132,7 @@ function useButtonHandlers(
             start: checkSelected(action("torrent-start")),
             pause: checkSelected(action("torrent-stop")),
             remove: checkSelected(props.modals.current?.remove),
+            removeWithData: checkSelected(props.modals.current?.removeWithData),
             queueDown: checkSelected(action("queue-move-down")),
             queueUp: checkSelected(action("queue-move-up")),
             move: checkSelected(props.modals.current?.move),
@@ -173,23 +140,18 @@ function useButtonHandlers(
             setPriorityHigh: checkSelected(priority(BandwidthPriority.high)),
             setPriorityNormal: checkSelected(priority(BandwidthPriority.normal)),
             setPriorityLow: checkSelected(priority(BandwidthPriority.low)),
-            daemonSettings: () => {
-                props.modals.current?.daemonSettings();
-            },
+            daemonSettings: () => { props.modals.current?.daemonSettings(); },
         };
     }, [actionMutate, mutateTorrent, props.modals, serverSelected, t]);
 
     const sessionMutation = useMutateSession();
 
     const toggleAltSpeedMode = useCallback(() => {
-        sessionMutation.mutate(
-            { "alt-speed-enabled": altSpeedMode !== true },
-            {
-                onError: (_, session) => {
-                    setAltSpeedMode(session["alt-speed-enabled"] !== true);
-                },
+        sessionMutation.mutate({ "alt-speed-enabled": altSpeedMode !== true }, {
+            onError: (_, session) => {
+                setAltSpeedMode(session["alt-speed-enabled"] !== true);
             },
-        );
+        });
         setAltSpeedMode(altSpeedMode !== true);
     }, [altSpeedMode, sessionMutation, setAltSpeedMode]);
 
@@ -211,14 +173,8 @@ function useButtonHandlers(
 }
 
 function Toolbar(props: ToolbarProps) {
-    const config = useContext(ConfigContext);
     const { t } = useTranslation();
-
-    const debouncedSetSearchTerms = useMemo(
-        () =>
-            debounce(props.setSearchTerms, 500, { trailing: true, leading: false }),
-        [props.setSearchTerms],
-    );
+    const config = useContext(ConfigContext);
 
     const [altSpeedMode, setAltSpeedMode] = useState<boolean>();
 
@@ -226,53 +182,35 @@ function Toolbar(props: ToolbarProps) {
         if (props.altSpeedMode !== undefined) setAltSpeedMode(props.altSpeedMode);
     }, [props.altSpeedMode]);
 
-    const onSearchInput = useCallback(
-        (e: React.FormEvent<HTMLInputElement>) => {
-            debouncedSetSearchTerms(
-                e.currentTarget.value
-                    .split(" ")
-                    .map((s) => s.trim().toLowerCase())
-                    .filter((s) => s !== ""),
-            );
-        },
-        [debouncedSetSearchTerms],
-    );
+    const [searchFocused, setSearchFocused] = useState(false);
+    const searchPlaceholder = searchFocused
+        ? t("toolbar.searchHint")
+        : t("toolbar.searchPlaceholder", { hotkey: modKeyString() });
 
-    const [searchPlaceholder, setSearchPlaceholder] = useState<string>(
-        t("toolbar.searchPlaceholder", { hotkey: modKeyString() }),
-    );
+    const { searchRef } = props;
 
-    const searchRef = useRef<HTMLInputElement>(null);
-
-    const onSearchClear = useCallback(() => {
-        if (searchRef.current != null) searchRef.current.value = "";
-        props.setSearchTerms([]);
-    }, [props]);
-
-    const theme = useMantineTheme();
     const handlers = useButtonHandlers(props, altSpeedMode, setAltSpeedMode);
 
     const hk = useHotkeysContext();
 
     useEffect(() => {
         hk.handlers.focusSearch = () => searchRef.current?.focus();
+        hk.handlers.addTorrent = () => props.modals.current?.addTorrent();
+        hk.handlers.addMagnet = () => props.modals.current?.addMagnet();
         return () => {
             hk.handlers.focusSearch = () => { };
         };
-    }, [hk]);
+    }, [hk, props.modals, searchRef]);
 
     useHotkeys([
         ["mod + P", props.toggleMainSplit],
-        ["mod + O", props.toggleFiltersPanel],
+        ["mod + Y", props.toggleFiltersPanel],
         ["mod + I", props.toggleDetailsPanel],
         ["mod + [", props.toggleTabStrip],
     ]);
 
     const onSettingsExport = useCallback(() => {
-        void saveJsonFile(
-            config.getExportedInterfaceSettings(),
-            "trguing-interface.json",
-        );
+        void saveJsonFile(config.getExportedInterfaceSettings(), "trguing-interface.json");
     }, [config]);
 
     const onSettingsImport = useCallback(async () => {
@@ -295,24 +233,22 @@ function Toolbar(props: ToolbarProps) {
         }
     }, [config, t]);
 
+    const colorScheme = useComputedColorScheme();
+
     return (
         <Flex w="100%" align="stretch">
             <Button.Group mx="sm">
                 <ToolbarButton
-                    title={t("toolbar.addTorrentFile")}
-                    onClick={() => {
-                        props.modals.current?.addTorrent();
-                    }}
+                    title={t("toolbar.addTorrentFile", { hotkey: `${modKeyString()} O` })}
+                    onClick={() => { props.modals.current?.addTorrent(); }}
                 >
-                    <Icon.FileArrowDownFill size="1.5rem" color={theme.colors.green[8]} />
+                    <Icon.FileArrowDownFill size="1.5rem" color="var(--mantine-color-green-8)" />
                 </ToolbarButton>
                 <ToolbarButton
-                    title={t("toolbar.addMagnetLink")}
-                    onClick={() => {
-                        props.modals.current?.addMagnet();
-                    }}
+                    title={t("toolbar.addMagnetLink", { hotkey: `${modKeyString()} M` })}
+                    onClick={() => { props.modals.current?.addMagnet(); }}
                 >
-                    <Icon.MagnetFill size="1.5rem" color={theme.colors.green[8]} />
+                    <Icon.MagnetFill size="1.5rem" color="var(--mantine-color-green-8)" />
                 </ToolbarButton>
             </Button.Group>
 
@@ -321,19 +257,19 @@ function Toolbar(props: ToolbarProps) {
                     title={t("toolbar.startTorrent")}
                     onClick={handlers.start}
                 >
-                    <Icon.PlayCircleFill size="1.5rem" color={theme.colors.blue[6]} />
+                    <Icon.PlayCircleFill size="1.5rem" color="var(--mantine-color-blue-6)" />
                 </ToolbarButton>
                 <ToolbarButton
                     title={t("toolbar.pauseTorrent")}
                     onClick={handlers.pause}
                 >
-                    <Icon.PauseCircleFill size="1.5rem" color={theme.colors.blue[6]} />
+                    <Icon.PauseCircleFill size="1.5rem" color="var(--mantine-color-blue-6)" />
                 </ToolbarButton>
                 <ToolbarButton
                     title={t("toolbar.removeTorrent")}
                     onClick={handlers.remove}
                 >
-                    <Icon.XCircleFill size="1.5rem" color={theme.colors.red[6]} />
+                    <Icon.XCircleFill size="1.5rem" color="var(--mantine-color-red-6)" />
                 </ToolbarButton>
             </Button.Group>
 
@@ -342,32 +278,28 @@ function Toolbar(props: ToolbarProps) {
                     title={t("toolbar.moveUpQueue")}
                     onClick={handlers.queueUp}
                 >
-                    <Icon.ArrowUpCircleFill size="1.5rem" color={theme.colors.green[8]} />
+                    <Icon.ArrowUpCircleFill size="1.5rem" color="var(--mantine-color-green-8)" />
                 </ToolbarButton>
                 <ToolbarButton
                     title={t("toolbar.moveDownQueue")}
                     onClick={handlers.queueDown}
                 >
-                    <Icon.ArrowDownCircleFill
-                        size="1.5rem"
-                        color={theme.colors.green[8]}
-                    />
+                    <Icon.ArrowDownCircleFill size="1.5rem" color="var(--mantine-color-green-8)" />
                 </ToolbarButton>
             </Button.Group>
 
             <Button.Group mx="sm">
-                <ToolbarButton title={t("toolbar.moveTorrent")} onClick={handlers.move}>
-                    <Icon.FolderFill
-                        size="1.5rem"
-                        color={theme.colors.yellow[4]}
-                        stroke={theme.colors.yellow[5]}
-                    />
+                <ToolbarButton
+                    title={t("toolbar.moveTorrent")}
+                    onClick={handlers.move}
+                >
+                    <Icon.FolderFill size="1.5rem" color="var(--mantine-color-yellow-4)" stroke="var(--mantine-color-yellow-5)" />
                 </ToolbarButton>
                 <ToolbarButton
                     title={t("toolbar.setLabels")}
                     onClick={handlers.setLabels}
                 >
-                    <Icon.TagsFill size="1.5rem" color={theme.colors.blue[6]} />
+                    <Icon.TagsFill size="1.5rem" color="var(--mantine-color-blue-6)" />
                 </ToolbarButton>
 
                 <Menu
@@ -382,28 +314,30 @@ function Toolbar(props: ToolbarProps) {
                             <PriorityIcon
                                 width="1.5rem"
                                 height="1.5rem"
-                                fill={theme.colors.yellow[theme.colorScheme === "dark" ? 4 : 6]}
+                                fill={colorScheme === "light"
+                                    ? "var(--mantine-color-yellow-6)"
+                                    : "var(--mantine-color-yellow-4)"}
                             />
                         </ToolbarButton>
                     </Menu.Target>
 
                     <Menu.Dropdown>
                         <Menu.Item
-                            icon={<Icon.CircleFill color={theme.colors.orange[7]} />}
+                            leftSection={<Icon.CircleFill color="var(--mantine-color-orange-7)" />}
                             onClick={handlers.setPriorityHigh}
                             rightSection={<Kbd>{`${modKeyString()} H`}</Kbd>}
                         >
                             {t("toolbar.priorityHigh")}
                         </Menu.Item>
                         <Menu.Item
-                            icon={<Icon.CircleFill color={theme.colors.teal[9]} />}
+                            leftSection={<Icon.CircleFill color="var(--mantine-color-teal-9)" />}
                             onClick={handlers.setPriorityNormal}
                             rightSection={<Kbd>{`${modKeyString()} N`}</Kbd>}
                         >
                             {t("toolbar.priorityNormal")}
                         </Menu.Item>
                         <Menu.Item
-                            icon={<Icon.CircleFill color={theme.colors.yellow[6]} />}
+                            leftSection={<Icon.CircleFill color="var(--mantine-color-yellow-6)" />}
                             onClick={handlers.setPriorityLow}
                             rightSection={<Kbd>{`${modKeyString()} L`}</Kbd>}
                         >
@@ -414,11 +348,7 @@ function Toolbar(props: ToolbarProps) {
             </Button.Group>
 
             <ToolbarButton
-                title={
-                    altSpeedMode === true
-                        ? t("toolbar.altSpeedOff")
-                        : t("toolbar.altSpeedOn")
-                }
+                title={altSpeedMode === true ? t("toolbar.altSpeedOff") : t("toolbar.altSpeedOn")}
                 onClick={handlers.toggleAltSpeedMode}
                 depressed={altSpeedMode}
             >
@@ -426,22 +356,21 @@ function Toolbar(props: ToolbarProps) {
             </ToolbarButton>
 
             <TextInput
-                mx="sm"
                 ref={searchRef}
-                icon={<Icon.Search size="1rem" />}
+                mx="sm"
+                leftSection={<Icon.Search size="1rem" />}
                 placeholder={searchPlaceholder}
-                rightSection={
-                    <ActionIcon onClick={onSearchClear} title={t("toolbar.clearSearch")}>
-                        <Icon.XLg size="1rem" color={theme.colors.red[6]} />
-                    </ActionIcon>
-                }
-                onInput={onSearchInput}
-                onFocus={() => setSearchPlaceholder(t("toolbar.searchHint"))}
-                onBlur={() =>
-                    setSearchPlaceholder(
-                        t("toolbar.searchPlaceholder", { hotkey: modKeyString() }),
-                    )
-                }
+                title={t("toolbar.searchHint")}
+                rightSection={<ActionIcon
+                    variant="subtle"
+                    onClick={() => { props.onSearch(""); }}
+                    title={t("toolbar.clearSearch")}
+                >
+                    <Icon.XLg size="1rem" color="var(--mantine-color-red-6)" />
+                </ActionIcon>}
+                onInput={(event) => { props.onSearch(event.currentTarget.value); }}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
                 styles={{ root: { flexGrow: 1 }, input: { height: "auto" } }}
                 autoComplete="off"
                 autoCorrect="off"
@@ -458,10 +387,7 @@ function Toolbar(props: ToolbarProps) {
             >
                 <Menu.Target>
                     <ToolbarButton title={t("toolbar.layoutMenu")}>
-                        <Icon.Grid1x2Fill
-                            size="1.5rem"
-                            style={{ transform: "rotate(-90deg)" }}
-                        />
+                        <Icon.Grid1x2Fill size="1.5rem" style={{ transform: "rotate(-90deg)" }} />
                     </ToolbarButton>
                 </Menu.Target>
 
@@ -474,7 +400,7 @@ function Toolbar(props: ToolbarProps) {
                     </Menu.Item>
                     <Menu.Item
                         onClick={props.toggleFiltersPanel}
-                        rightSection={<Kbd>{`${modKeyString()} O`}</Kbd>}
+                        rightSection={<Kbd>{`${modKeyString()} Y`}</Kbd>}
                     >
                         {t("toolbar.toggleFilters")}
                     </Menu.Item>
@@ -484,24 +410,19 @@ function Toolbar(props: ToolbarProps) {
                     >
                         {t("toolbar.toggleDetails")}
                     </Menu.Item>
-                    {props.extra !== undefined && (
-                        <Menu.Item
+                    {props.extra !== undefined
+                        && <Menu.Item
                             onClick={props.toggleTabStrip}
                             rightSection={<Kbd>{`${modKeyString()} [`}</Kbd>}
                         >
                             {t("toolbar.toggleTabStrip")}
-                        </Menu.Item>
-                    )}
+                        </Menu.Item>}
                     <Menu.Divider />
                     <Menu.Label>{t("toolbar.interfaceSettings")}</Menu.Label>
                     <Menu.Item onClick={onSettingsExport}>
                         {t("toolbar.exportSettings")}
                     </Menu.Item>
-                    <Menu.Item
-                        onClick={() => {
-                            void onSettingsImport();
-                        }}
-                    >
+                    <Menu.Item onClick={() => { void onSettingsImport(); }}>
                         {t("toolbar.importSettings")}
                     </Menu.Item>
                 </Menu.Dropdown>

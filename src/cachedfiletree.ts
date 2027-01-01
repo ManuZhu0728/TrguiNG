@@ -36,6 +36,9 @@ export interface FileEntry extends Entry {
     index: number,
     want: boolean,
     priority: PriorityNumberType,
+    // value the daemon is expected to report after an optimistic toggle;
+    // keeps the local want while the server data is stale
+    pendingWant: boolean | undefined,
 }
 
 export interface DirEntry extends Entry {
@@ -47,7 +50,7 @@ export interface DirEntry extends Entry {
 
 export type FileDirEntry = FileEntry | DirEntry;
 
-export interface FileDirEntryView extends Omit<FileDirEntry, "subdirs" | "files" | "isSelected" | "parent" | "index"> {
+export interface FileDirEntryView extends Omit<FileDirEntry, "subdirs" | "files" | "isSelected" | "parent" | "index" | "pendingWant"> {
     subrows: FileDirEntryView[],
 }
 
@@ -107,7 +110,9 @@ export class CachedFileTree {
 
     recalcTree(dir: DirEntry) {
         // recurse into the tree to recalculate sizes, percentages, priorities
-        dir.subdirs.forEach((d) => { this.recalcTree(d); });
+        dir.subdirs.forEach((d) => {
+            this.recalcTree(d);
+        });
 
         let size = 0;
         let done = 0;
@@ -147,6 +152,7 @@ export class CachedFileTree {
                 done: fromFile ? 0 : torrent.fileStats[index].bytesCompleted,
                 percent: fromFile ? 0 : torrent.fileStats[index].bytesCompleted * 100 / entry.length,
                 priority: fromFile ? 0 : torrent.fileStats[index].priority,
+                pendingWant: undefined,
                 isSelected: false,
                 wantedUpdating: false,
             };
@@ -154,8 +160,8 @@ export class CachedFileTree {
 
         const safeName = fileSystemSafeName(torrent.name);
 
-        if (this.files.length > 1 ||
-            (this.files.length > 0 && this.files[0].fullpath.startsWith(safeName + "/"))) {
+        if (this.files.length > 1
+            || (this.files.length > 0 && this.files[0].fullpath.startsWith(safeName + "/"))) {
             this.tree.fullpath = safeName;
         }
 
@@ -221,17 +227,21 @@ export class CachedFileTree {
                 this.parse(torrent, false);
                 return;
             }
-            this.files[index].want = torrent.fileStats[index].wanted;
-            this.files[index].priority = torrent.fileStats[index].priority;
-            this.files[index].done = torrent.fileStats[index].bytesCompleted as number;
-            this.files[index].percent = this.files[index].done * 100 / this.files[index].size;
+            const file = this.files[index];
+            const serverWant = torrent.fileStats[index].wanted as boolean;
+            if (file.pendingWant !== undefined) {
+                // an optimistic toggle: the daemon data may be stale, keep the local want
+                // until it reports the expected value
+                if (serverWant === file.want) {
+                    file.pendingWant = undefined;
+                }
+            } else {
+                file.want = serverWant;
+            }
+            file.priority = torrent.fileStats[index].priority;
+            file.done = torrent.fileStats[index].bytesCompleted as number;
+            file.percent = file.done * 100 / file.size;
         });
-        const clearWantedUpdating = (node: DirEntry) => {
-            node.wantedUpdating = false;
-            node.files.forEach((f) => { f.wantedUpdating = false; });
-            node.subdirs.forEach(clearWantedUpdating);
-        };
-        clearWantedUpdating(this.tree);
 
         this.recalcTree(this.tree);
     }
@@ -267,6 +277,7 @@ export class CachedFileTree {
             dir.wantedUpdating = updating;
             dir.files.forEach((f) => {
                 f.want = state;
+                f.pendingWant = state;
                 f.wantedUpdating = updating;
             });
         };
@@ -275,8 +286,29 @@ export class CachedFileTree {
             recurse(entry);
         } else {
             entry.want = state;
+            entry.pendingWant = state;
             entry.wantedUpdating = updating;
         }
+
+        this.recalcTree(this.tree);
+    }
+
+    clearWantedUpdating(path: string) {
+        // the request for this entry is done, stop showing the spinner;
+        // want stays as set optimistically until the daemon data confirms it
+        const entry = this.findEntry(path);
+        if (entry === undefined) return;
+
+        const clear = (dir: DirEntry) => {
+            dir.wantedUpdating = false;
+            dir.files.forEach((f) => {
+                f.wantedUpdating = false;
+            });
+            dir.subdirs.forEach(clear);
+        };
+
+        entry.wantedUpdating = false;
+        if (isDirEntry(entry)) clear(entry);
 
         this.recalcTree(this.tree);
     }
@@ -323,8 +355,12 @@ export class CachedFileTree {
     }
 
     setSelection(dir: DirEntry, value: boolean) {
-        dir.subdirs.forEach((d) => { this.setSelection(d, value); });
-        dir.files.forEach((f) => { f.isSelected = value; });
+        dir.subdirs.forEach((d) => {
+            this.setSelection(d, value);
+        });
+        dir.files.forEach((f) => {
+            f.isSelected = value;
+        });
         dir.isSelected = value;
     }
 
@@ -377,7 +413,9 @@ export class CachedFileTree {
                 }
             }
         });
-        affectedParents.forEach(parent => { this.updateAncestorSelectionStates(parent); });
+        affectedParents.forEach((parent) => {
+            this.updateAncestorSelectionStates(parent);
+        });
     }
 
     getSelected(): string[] {

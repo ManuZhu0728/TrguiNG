@@ -22,17 +22,12 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import React, { lazy, Suspense, useContext } from "react";
 import type { CSSProperties } from "react";
-import { I18nextProvider } from "react-i18next";
-import i18n from "./i18n";
-const { TAURI, appWindow, invoke } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { TAURI, appWindow, invoke } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 const TauriApp = lazy(async () => await import("components/app"));
 const WebApp = lazy(async () => await import("components/webapp"));
 const CustomMantineProvider = lazy(
-    async () => await import("components/mantinetheme"),
-);
+    async () => await import("components/mantinetheme"));
 
 async function onCloseRequested(app: Root, config: Config) {
     await config.save();
@@ -44,9 +39,7 @@ async function onCloseRequested(app: Root, config: Config) {
         interval: serverConfig.intervals.torrentsMinimized,
     }));
     await invoke("set_poller_config", {
-        configs,
-        toast: config.values.app.toastNotifications,
-        sound: config.values.app.toastNotificationSound,
+        configs, toast: config.values.app.toastNotifications, sound: config.values.app.toastNotificationSound,
     });
     void appWindow.emit("frontend-done");
 }
@@ -147,10 +140,9 @@ function Loader() {
     const interfaceConfig = config.values.interface;
     const theme = interfaceConfig.theme;
     const backgroundColorOverride =
-    interfaceConfig.styleOverrides[theme ?? "light"]?.backgroundColor;
+        interfaceConfig.styleOverrides[theme === "auto" ? "light" : theme].backgroundColor;
     const spinnerStyle: CSSProperties = {
-        borderTopColor: `hsla(222, 100%, ${theme === "dark" ? "50%" : "36%"
-        }, 0.376)`,
+        borderTopColor: `hsla(222, 100%, ${theme === "dark" ? "50%" : "36%"}, 0.376)`,
     };
 
     return (
@@ -158,8 +150,8 @@ function Loader() {
             className="loader-container"
             style={{
                 backgroundColor:
-          backgroundColorOverride?.computed ??
-          (theme === "dark" ? "#1A1B1E" : "#fff"), // #1A1B1E comes from theme.colors.dark[7]
+                    backgroundColorOverride?.computed
+                    ?? (theme === "dark" ? "#1A1B1E" : "#fff"), // #1A1B1E comes from theme.colors.dark[7]
             }}
         >
             <div className="lds-ring">
@@ -179,10 +171,6 @@ async function run(config: Config) {
     if (TAURI) {
         setupTauriEvents(config, app);
 
-        if (config.values.app.showTrayIcon) {
-            void invoke("create_tray");
-        }
-
         await restoreWindow(config);
     } else {
         setupWebEvents(config);
@@ -190,16 +178,14 @@ async function run(config: Config) {
 
     app.render(
         <React.StrictMode>
-            <I18nextProvider i18n={i18n}>
-                <ConfigContext.Provider value={config}>
-                    <Suspense fallback={<Loader />}>
-                        <CustomMantineProvider>
-                            {TAURI && <TauriApp />}
-                            {!TAURI && <WebApp />}
-                        </CustomMantineProvider>
-                    </Suspense>
-                </ConfigContext.Provider>
-            </I18nextProvider>
+            <ConfigContext.Provider value={config}>
+                <Suspense fallback={<Loader />}>
+                    <CustomMantineProvider>
+                        {TAURI && <TauriApp />}
+                        {!TAURI && <WebApp />}
+                    </CustomMantineProvider>
+                </Suspense>
+            </ConfigContext.Provider>
         </React.StrictMode>,
     );
 }

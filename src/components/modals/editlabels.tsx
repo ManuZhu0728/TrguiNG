@@ -16,42 +16,66 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Box, Text } from "@mantine/core";
+import { useTranslation } from "react-i18next";
+import { Box, SegmentedControl, Text } from "@mantine/core";
 import type { ModalState } from "./common";
 import { SaveCancelModal, TorrentLabels, TorrentsNames } from "./common";
-import React, { useCallback, useEffect, useState } from "react";
-import { useMutateTorrent } from "queries";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type TorrentMutationVariables, useMutateTorrent } from "queries";
 import { notifications } from "@mantine/notifications";
-import {
-    useServerRpcVersion,
-    useServerSelectedTorrents,
-    useServerTorrentData,
-} from "rpc/torrent";
-import { useTranslation } from "react-i18next";
+import { type Torrent, useServerRpcVersion, useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
+
+type LabelMode = "append" | "remove" | "replace";
+
+function labelUpdates(torrents: Torrent[], mode: LabelMode, labels: string[]) {
+    const groups = new Map<string, TorrentMutationVariables>();
+    for (const torrent of torrents) {
+        const current = (torrent.labels ?? []) as string[];
+        let next = labels;
+        if (mode === "append") next = Array.from(new Set([...current, ...labels]));
+        if (mode === "remove") next = current.filter((label) => !labels.includes(label));
+        if (current.length === next.length && next.every((label) => current.includes(label))) continue;
+
+        const key = JSON.stringify([...next].sort());
+        const group = groups.get(key);
+        if (group === undefined) {
+            groups.set(key, { torrentIds: [torrent.id], fields: { labels: next } });
+        } else {
+            group.torrentIds.push(torrent.id);
+        }
+    }
+    return Array.from(groups.values());
+}
 
 export function EditLabelsModal(props: ModalState) {
+    const { t } = useTranslation();
     const { opened, close } = props;
     const serverData = useServerTorrentData();
     const serverSelected = useServerSelectedTorrents();
     const rpcVersion = useServerRpcVersion();
     const [labels, setLabels] = useState<string[]>([]);
-    const { t } = useTranslation();
+    const [mode, setMode] = useState<LabelMode>("append");
+    const [multiple, setMultiple] = useState(false);
+    const selected = useMemo(() => opened
+        ? serverData.torrents.filter((torrent) => serverSelected.has(torrent.id))
+        : [], [opened, serverData.torrents, serverSelected]);
 
-    const calculateInitialLabels = useCallback(() => {
-        const selected =
-      serverData.torrents.filter((t) => serverSelected.has(t.id)) ?? [];
-        const labels: string[] = [];
-        selected.forEach((t) =>
-            t.labels?.forEach((l: string) => {
-                if (!labels.includes(l)) labels.push(l);
-            }),
-        );
-        return labels;
-    }, [serverData.torrents, serverSelected]);
+    const changeMode = useCallback((value: LabelMode) => {
+        setMode(value);
+        setLabels(value === "replace"
+            ? Array.from(new Set(selected.flatMap((torrent) => (torrent.labels ?? []) as string[])))
+            : []);
+    }, [selected]);
 
+    const wasOpened = useRef(false);
     useEffect(() => {
-        if (opened) setLabels(calculateInitialLabels());
-    }, [calculateInitialLabels, opened]);
+        if (opened && !wasOpened.current) {
+            const batch = serverSelected.size > 1;
+            setMultiple(batch);
+            changeMode(batch ? "append" : "replace");
+        }
+        wasOpened.current = opened;
+    }, [changeMode, opened, serverSelected.size]);
 
     const { mutate } = useMutateTorrent();
 
@@ -65,11 +89,13 @@ export function EditLabelsModal(props: ModalState) {
             close();
             return;
         }
+        const updates = labelUpdates(selected, mode, labels);
+        if (updates.length === 0) {
+            close();
+            return;
+        }
         mutate(
-            {
-                torrentIds: Array.from(serverSelected),
-                fields: { labels },
-            },
+            updates.length === 1 ? updates[0] : updates,
             {
                 onSuccess: () => {
                     notifications.show({
@@ -87,39 +113,44 @@ export function EditLabelsModal(props: ModalState) {
             },
         );
         close();
-    }, [rpcVersion, mutate, serverSelected, labels, close, t]);
+    }, [rpcVersion, mutate, selected, mode, labels, close, t]);
 
-    return (
-        <>
-            {props.opened && (
-                <SaveCancelModal
-                    opened={props.opened}
-                    size="lg"
-                    onClose={props.close}
-                    onSave={onSave}
-                    centered
-                    title={t("editLabels.editTorrentLabels")}
-                >
-                    {rpcVersion < 16 ? (
-                        <Text color="red" fz="lg">
-                            {t("editLabels.requiresTransmission3")}
-                        </Text>
-                    ) : (
-                        <>
-                            <Text mb="md">{t("editLabels.enterNewLabelsFor")}</Text>
-                            <TorrentsNames />
-                        </>
-                    )}
-                    <Box mih="17rem">
-                        <TorrentLabels
-                            labels={labels}
-                            setLabels={setLabels}
-                            disabled={rpcVersion < 16}
-                            initiallyOpened
-                        />
-                    </Box>
-                </SaveCancelModal>
-            )}
-        </>
-    );
+    return <>
+        {props.opened
+            && <SaveCancelModal
+                opened={props.opened}
+                size="lg"
+                onClose={props.close}
+                onSave={onSave}
+                saveDisabled={selected.length === 0}
+                centered
+                title={t("editLabels.editTorrentLabels")}
+            >
+                {rpcVersion < 16
+                    ? <Text color="red" fz="lg">{t("editLabels.requiresTransmission3")}</Text>
+                    : <>
+                        <Text mb="md">{multiple ? t(`editLabels.${mode}Hint`) : t("editLabels.enterNewLabelsFor")}</Text>
+                        <TorrentsNames />
+                        {multiple && <SegmentedControl
+                            fullWidth
+                            my="sm"
+                            value={mode}
+                            onChange={(value) => { changeMode(value as LabelMode); }}
+                            data={[
+                                { value: "append", label: t("editLabels.append") },
+                                { value: "remove", label: t("editLabels.remove") },
+                                { value: "replace", label: t("editLabels.replace") },
+                            ]}
+                        />}
+                    </>}
+                <Box mih="17rem">
+                    <TorrentLabels
+                        labels={labels}
+                        setLabels={setLabels}
+                        disabled={rpcVersion < 16}
+                        initiallyOpened
+                    />
+                </Box>
+            </SaveCancelModal>}
+    </>;
 }

@@ -16,39 +16,22 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { ModalProps, MultiSelectValueProps } from "@mantine/core";
+import type { ModalProps } from "@mantine/core";
 import {
-    Badge,
-    Button,
-    CloseButton,
-    Divider,
-    Group,
-    Loader,
-    Modal,
-    MultiSelect,
-    Text,
-    TextInput,
-    ActionIcon,
-    Menu,
-    ScrollArea,
+    Button, Divider, Group, Loader, Modal, TagsInput,
+    Text, TextInput, ActionIcon, Combobox, ScrollArea, useCombobox,
 } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import classes from "./common.module.css";
 import { ConfigContext, ServerConfigContext } from "config";
-import React, {
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
-import { pathMapFromServer, pathMapToServer } from "trutil";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { bytesToHumanReadableStr, pathMapFromServer, pathMapToServer } from "trutil";
+import { useFreeSpace, useSession } from "queries";
 import * as Icon from "react-bootstrap-icons";
 import { useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
 import { useHotkeysContext } from "hotkeys";
 import { useTranslation } from "react-i18next";
-const { TAURI, dialogOpen } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { TAURI, dialogOpen } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 export interface ModalState {
     opened: boolean,
@@ -57,6 +40,7 @@ export interface ModalState {
 
 export function HkModal(props: ModalProps) {
     const hk = useHotkeysContext();
+    const { t } = useTranslation();
 
     useEffect(() => {
         hk.active = !props.opened;
@@ -66,94 +50,68 @@ export function HkModal(props: ModalProps) {
         };
     }, [props.opened, hk]);
 
-    return <Modal {...props}>{props.children}</Modal>;
+    return <Modal {...props} closeButtonProps={{ "aria-label": t("modals.common.close"), ...props.closeButtonProps }}>{props.children}</Modal>;
 }
 
 interface SaveCancelModalProps extends ModalProps {
     onSave: () => void,
     onClose: () => void,
     saveLoading?: boolean,
+    saveDisabled?: boolean,
 }
 
-export function SaveCancelModal({
-    onSave,
-    onClose,
-    children,
-    saveLoading,
-    ...other
-}: SaveCancelModalProps) {
+export function SaveCancelModal({ onSave, onClose, children, saveLoading, saveDisabled, ...other }: SaveCancelModalProps) {
     const { t } = useTranslation();
     return (
         <HkModal onClose={onClose} {...other}>
             <Divider my="sm" />
             {children}
             <Divider my="sm" />
-            <Group position="center" spacing="md">
-                <Button onClick={onSave} variant="filled" data-autofocus>
-                    {saveLoading === true ? (
-                        <Loader size="1rem" />
-                    ) : (
-                        t("modals.common.save")
-                    )}
+            <Group justify="center" gap="md">
+                <Button
+                    onClick={onSave}
+                    variant="filled"
+                    disabled={saveDisabled}
+                    data-autofocus
+                >
+                    {saveLoading === true ? <Loader size="1rem" /> : t("modals.common.save")}
                 </Button>
-                <Button onClick={onClose} variant="light">
-                    {t("modals.common.cancel")}
-                </Button>
+                <Button onClick={onClose} variant="light">{t("modals.common.cancel")}</Button>
             </Group>
         </HkModal>
     );
 }
 
-export function LimitedNamesList({
-    names,
-    limit,
-}: {
-    names: string[],
-    limit?: number,
-}) {
-    limit = limit ?? 5;
-    const t_ = names.slice(0, limit);
+export function LimitedNamesList({ names, limit }: { names: string[], limit?: number }) {
     const { t } = useTranslation();
+    limit = limit ?? 5;
+    const visibleNames = names.slice(0, limit);
 
-    return (
-        <>
-            {t_.map((s, i) => (
-                <Text
-                    key={i}
-                    mx="md"
-                    my="xs"
-                    px="sm"
-                    sx={{
-                        whiteSpace: "pre",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        boxShadow: "inset 0 0 0 9999px rgba(133, 133, 133, 0.1)",
-                    }}
-                >
-                    {s}
-                </Text>
-            ))}
-            {names.length > limit && (
-                <Text mx="xl" mb="md">
-                    {t("modals.common.andMore", { count: names.length - limit })}
-                </Text>
-            )}
-        </>
-    );
+    return <>
+        {visibleNames.map((s, i) => <Text
+            key={i}
+            mx="md"
+            my="xs"
+            px="sm"
+            className={classes.limitedNamesText}
+        >
+            {s}
+        </Text>)}
+        {names.length > limit && <Text mx="xl" mb="md">{t("modals.common.moreNames", { count: names.length - limit })}</Text>}
+    </>;
 }
 
 export function TorrentsNames() {
+    const { t } = useTranslation();
     const serverData = useServerTorrentData();
     const serverSelected = useServerSelectedTorrents();
-    const { t } = useTranslation();
 
     const allNames = useMemo<string[]>(() => {
-        if (serverData.current == null || serverSelected.size === 0) {
+        if (serverSelected.size === 0) {
             return [t("modals.common.noTorrentSelected")];
         }
-        return serverData.torrents
-            .filter((t) => serverSelected.has(t.id))
-            .map((t) => t.name);
+        return serverData.torrents.filter(
+            (t) => serverSelected.has(t.id)).map((t) => t.name);
     }, [serverData, serverSelected, t]);
 
     return <LimitedNamesList names={allNames} />;
@@ -169,13 +127,14 @@ export interface LocationData {
     inputLabel?: string,
     disabled?: boolean,
     focusPath?: boolean,
+    allowDefault?: boolean,
 }
 
 export function useTorrentLocation(): LocationData {
+    const { t } = useTranslation();
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
     const [lastPaths, setLastPaths] = useState([] as string[]);
-    const { t } = useTranslation();
 
     const updateLastPaths = useCallback(() => {
         const paths = [...serverConfig.lastSaveDirs];
@@ -183,22 +142,14 @@ export function useTorrentLocation(): LocationData {
             paths.sort();
         }
         setLastPaths(paths);
+        return paths;
     }, [config, serverConfig]);
-
-    useEffect(() => {
-        updateLastPaths();
-    }, [updateLastPaths]);
 
     const [path, setPath] = useState<string>("");
 
-    const pathRef = useRef(path);
-    pathRef.current = path;
-
     useEffect(() => {
-        if (!lastPaths.includes(pathRef.current) && lastPaths.length > 0) {
-            setPath(lastPaths[0]);
-        }
-    }, [lastPaths]);
+        setPath(updateLastPaths()[0] ?? "");
+    }, [updateLastPaths]);
 
     const browseHandler = useCallback(() => {
         const mappedLocation = pathMapFromServer(path, serverConfig);
@@ -206,157 +157,153 @@ export function useTorrentLocation(): LocationData {
             title: t("modals.common.selectDirectory"),
             defaultPath: mappedLocation === "" ? undefined : mappedLocation,
             directory: true,
-        })
-            .then((directory) => {
-                if (directory === null) return;
-                const mappedPath = pathMapToServer(
-                    (directory as string).replace(/\\/g, "/"),
-                    serverConfig,
-                );
-                setPath(mappedPath.replace(/\\/g, "/"));
-            })
-            .catch(console.error);
+        }).then((directory) => {
+            if (directory === null) return;
+            const mappedPath = pathMapToServer((directory as string).replace(/\\/g, "/"), serverConfig);
+            setPath(mappedPath.replace(/\\/g, "/"));
+        }).catch(console.error);
     }, [serverConfig, path, setPath, t]);
 
-    const addPath = useCallback(
-        (dir: string) => {
-            config.addSaveDir(serverConfig.name, dir);
-            updateLastPaths();
-        },
-        [config, serverConfig, updateLastPaths],
-    );
+    const addPath = useCallback((dir: string) => {
+        config.addSaveDir(serverConfig.name, dir);
+        updateLastPaths();
+    }, [config, serverConfig, updateLastPaths]);
 
-    const removePath = useCallback(
-        (dir: string) => {
-            config.removeSaveDir(serverConfig.name, dir);
-            updateLastPaths();
-        },
-        [config, serverConfig, updateLastPaths],
-    );
+    const removePath = useCallback((dir: string) => {
+        config.removeSaveDir(serverConfig.name, dir);
+        const paths = updateLastPaths();
+        setPath((current) => current === dir ? paths[0] ?? "" : current);
+    }, [config, serverConfig, updateLastPaths]);
 
     return { path, setPath, lastPaths, addPath, removePath, browseHandler };
 }
 
 export function TorrentLocation(props: LocationData) {
+    const { t } = useTranslation();
     const config = useContext(ConfigContext);
-    const { t } = useTranslation();
+    const { torrents } = useServerTorrentData();
+    const { data: session } = useSession(false);
+    const defaultPath = props.allowDefault === true ? session?.["download-dir"] as string : undefined;
+    const target = props.path || defaultPath || "";
+    const [search, setSearch] = useState("");
+    const [debouncedPath] = useDebouncedValue(target, 300);
+    const directory = search === "" ? target : debouncedPath;
+    const space = useFreeSpace(session, props.disabled !== true && directory === target, directory);
+    const pending = directory !== target || space.loading;
 
-    return (
+    const combobox = useCombobox({
+        onDropdownClose: () => {
+            combobox.resetSelectedOption();
+            setSearch("");
+        },
+    });
+
+    const groups = useMemo(() => {
+        const seen = new Set<string>();
+        const unique = (path: string) => {
+            const key = path.replaceAll("\\", "/").replace(/\/+$/, "") || path;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        };
+        return [
+            { name: "presetDirectories", paths: config.values.interface.preconfiguredDirs.filter(unique) },
+            { name: "directoryHistory", paths: props.lastPaths.filter(unique), removable: true },
+            { name: "torrentDirectories", paths: torrents.map((torrent) => torrent.downloadDir as string).filter(unique).sort() },
+        ];
+    }, [config, props.lastPaths, torrents]);
+
+    const matches = combobox.dropdownOpened
+        ? groups.map((group) => ({
+            ...group,
+            paths: group.paths.filter((path) => path.toLowerCase().includes(search)),
+        })).filter((group) => group.paths.length > 0)
+        : [];
+
+    return <>
         <Group align="flex-end">
-            <TextInput
-                value={props.path}
-                label={props.inputLabel}
-                disabled={props.disabled}
-                onChange={(e) => {
-                    props.setPath(e.currentTarget.value);
+            <Combobox
+                store={combobox}
+                onOptionSubmit={(path) => {
+                    props.setPath(path);
+                    combobox.closeDropdown();
                 }}
-                styles={{ root: { flexGrow: 1 } }}
-                data-autofocus={props.focusPath}
-                rightSection={
-                    <Menu
-                        position="left-start"
-                        withinPortal
-                        returnFocus
-                        middlewares={{ shift: true, flip: false }}
-                        offset={{ mainAxis: -20, crossAxis: 30 }}
-                    >
-                        <Menu.Target>
-                            <ActionIcon
-                                py="md"
-                                disabled={
-                                    props.disabled === true ||
-                                    (props.lastPaths.length === 0 &&
-                                        config.values.interface.preconfiguredDirs.length === 0)
-                                }
-                            >
-                                <Icon.ClockHistory size="16" />
-                            </ActionIcon>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                            <ScrollArea.Autosize
-                                type="auto"
-                                mah="calc(100vh - 0.5rem)"
-                                miw="30rem"
-                                offsetScrollbars
-                                styles={{ viewport: { paddingBottom: 0 } }}
-                            >
-                                {config.values.interface.preconfiguredDirs.map((path) => (
-                                    <Menu.Item
-                                        key={path}
-                                        onClick={() => {
-                                            props.setPath(path);
-                                        }}
-                                    >
-                                        {path}
-                                    </Menu.Item>
-                                ))}
-                                {config.values.interface.preconfiguredDirs.length > 0 &&
-                  props.lastPaths.length > 0 && <Menu.Divider />}
-                                {props.lastPaths.map((path) => (
-                                    <Menu.Item
-                                        key={path}
-                                        onClick={() => {
-                                            props.setPath(path);
-                                        }}
-                                        rightSection={
-                                            <ActionIcon
-                                                component="div"
-                                                title={t("modals.common.removePath")}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    props.removePath(path);
-                                                }}
-                                                className="list-delete-icon"
-                                            >
-                                                <Icon.Trash size="12" />
-                                            </ActionIcon>
-                                        }
-                                    >
-                                        {path.length > 0 ? path : t("modals.common.empty")}
-                                    </Menu.Item>
-                                ))}
-                            </ScrollArea.Autosize>
-                        </Menu.Dropdown>
-                    </Menu>
-                }
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-            />
-            {TAURI && (
-                <Button onClick={props.browseHandler} disabled={props.disabled}>
-                    {t("modals.common.browse")}
-                </Button>
-            )}
-        </Group>
-    );
-}
-
-export function Label({ label, onRemove, ...others }: MultiSelectValueProps) {
-    const { t } = useTranslation();
-    return (
-        <div {...others}>
-            <Badge
-                radius="md"
-                variant="filled"
-                rightSection={
-                    <CloseButton
-                        onMouseDown={onRemove}
-                        title={t("modals.common.remove")}
-                        color="gray.0"
-                        variant="transparent"
-                        size={22}
-                        iconSize={14}
-                        tabIndex={-1}
-                        mr="-0.25rem"
-                    />
-                }
             >
-                {label}
-            </Badge>
-        </div>
-    );
+                <Combobox.Target>
+                    <TextInput
+                        value={props.path}
+                        label={props.inputLabel}
+                        placeholder={defaultPath}
+                        disabled={props.disabled}
+                        onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            props.setPath(value);
+                            setSearch(value.toLowerCase());
+                            combobox.resetSelectedOption();
+                            combobox.openDropdown();
+                        }}
+                        onClick={() => { combobox.openDropdown(); }}
+                        onBlur={() => { combobox.closeDropdown(); }}
+                        style={{ flexGrow: 1 }}
+                        data-autofocus={props.focusPath}
+                        rightSection={
+                            <ActionIcon
+                                variant="subtle"
+                                title={t("modals.common.selectDirectory")}
+                                aria-label={t("modals.common.selectDirectory")}
+                                disabled={props.disabled === true || groups.every((group) => group.paths.length === 0)}
+                                onMouseDown={(event) => { event.preventDefault(); }}
+                                onClick={() => {
+                                    combobox.targetRef.current?.focus();
+                                    if (search !== "") setSearch("");
+                                    else combobox.toggleDropdown();
+                                }}
+                            >
+                                <Icon.ChevronDown size="16" />
+                            </ActionIcon>
+                        }
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck="false"
+                    />
+                </Combobox.Target>
+                <Combobox.Dropdown hidden={matches.length === 0}>
+                    <Combobox.Options>
+                        <ScrollArea.Autosize mah={240} type="auto" offsetScrollbars>
+                            {matches.map((group) => <Combobox.Group key={group.name} label={t("modals.common." + group.name)}>
+                                {group.paths.map((path) => <Combobox.Option key={path} value={path} aria-label={path || t("modals.common.emptyPath")}>
+                                    <Group wrap="nowrap" justify="space-between">
+                                        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                                            {path || t("modals.common.emptyPath")}
+                                        </Text>
+                                        {group.removable === true && <ActionIcon
+                                            variant="subtle"
+                                            title={t("modals.common.removePath")}
+                                            aria-label={t("modals.common.removePath")}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                props.removePath(path);
+                                            }}
+                                            className="list-delete-icon"
+                                        >
+                                            <Icon.Trash size="12" />
+                                        </ActionIcon>}
+                                    </Group>
+                                </Combobox.Option>)}
+                            </Combobox.Group>)}
+                        </ScrollArea.Autosize>
+                    </Combobox.Options>
+                </Combobox.Dropdown>
+            </Combobox>
+            {TAURI && <Button onClick={props.browseHandler} disabled={props.disabled}>{t("modals.common.browse")}</Button>}
+        </Group>
+        {props.disabled !== true && target !== "" && <Text size="xs" c="dimmed" mt={4}>
+            {t("statusbar.free", {
+                size: pending ? "…" : space.bytes === undefined ? t("version.unknown") : bytesToHumanReadableStr(space.bytes),
+            })}
+            {!pending && space.bytes === undefined && space.unavailable && " · " + t("modals.common.checkDirectory")}
+        </Text>}
+    </>;
 }
 
 interface TorrentLabelsProps {
@@ -370,36 +317,23 @@ interface TorrentLabelsProps {
 export function TorrentLabels(props: TorrentLabelsProps) {
     const config = useContext(ConfigContext);
     const serverData = useServerTorrentData();
-    const { t } = useTranslation();
 
     const initialLabelset = useMemo(() => {
         const labels = new Set<string>(config.values.interface.preconfiguredLabels);
-        serverData.torrents.forEach((t) =>
-            t.labels?.forEach((l: string) => labels.add(l)),
-        );
+        serverData.torrents.forEach((t) => t.labels?.forEach((l: string) => labels.add(l)));
 
         return Array.from(labels).sort();
     }, [config, serverData.torrents]);
 
-    const [data, setData] = useState<string[]>(initialLabelset);
-
     return (
-        <MultiSelect
-            data={data}
+        <TagsInput
+            data={initialLabelset}
             value={props.labels}
             onChange={props.setLabels}
             label={props.inputLabel}
-            withinPortal
-            searchable
-            creatable
-            initiallyOpened={props.initiallyOpened}
+            defaultDropdownOpened={props.initiallyOpened}
             disabled={props.disabled}
-            getCreateLabel={(query) => t("modals.common.addLabel", { query })}
-            onCreate={(query) => {
-                setData((current) => [...current, query]);
-                return query;
-            }}
-            valueComponent={Label}
+            acceptValueOnBlur
         />
     );
 }

@@ -16,61 +16,28 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-    ActionIcon,
-    Box,
-    Button,
-    Checkbox,
-    Divider,
-    Flex,
-    Group,
-    Menu,
-    SegmentedControl,
-    Text,
-    TextInput,
-} from "@mantine/core";
-import React, {
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { ActionIcon, Box, Button, Checkbox, Divider, Flex, Group, Menu, NumberInput, SegmentedControl, Text, Textarea, TextInput } from "@mantine/core";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ModalState, LocationData } from "./common";
-import {
-    HkModal,
-    LimitedNamesList,
-    TorrentLabels,
-    TorrentLocation,
-    useTorrentLocation,
-} from "./common";
+import { HkModal, LimitedNamesList, TorrentLabels, TorrentLocation, useTorrentLocation } from "./common";
 import type { PriorityNumberType } from "rpc/transmission";
 import { PriorityColors, PriorityStrings } from "rpc/transmission";
-import type { Torrent } from "rpc/torrent";
 import { useServerTorrentData, useServerRpcVersion } from "rpc/torrent";
 import { CachedFileTree } from "cachedfiletree";
-import {
-    FileTreeTable,
-    useUnwantedFiles,
-} from "components/tables/filetreetable";
+import { FileTreeTable, useUnwantedFiles } from "components/tables/filetreetable";
 import { notifications } from "@mantine/notifications";
 import type { TorrentAddQueryParams } from "queries";
-import { useAddTorrent, useFileTree, useTorrentAddTrackers } from "queries";
-import {
-    AddTorrentPriorityOptions,
-    ConfigContext,
-    ServerConfigContext,
-} from "config";
+import { useAddTorrent, useFileTree, useMutateTorrentPath, useTorrentAddTrackers } from "queries";
+import { AddTorrentPriorityOptions, ConfigContext, ServerConfigContext } from "config";
 import type { ServerTabsRef } from "components/servertabs";
-import { bytesToHumanReadableStr, decodeMagnetLink } from "trutil";
+import { bytesToHumanReadableStr, decodeMagnetLink, fileSystemSafeName } from "trutil";
 import { useToggle } from "@mantine/hooks";
-import { useTranslation } from "react-i18next";
 import * as Icon from "react-bootstrap-icons";
+import { useTranslation } from "react-i18next";
+import classes from "./add.module.css";
+import { useTransmissionClient } from "rpc/client";
 
-const { TAURI, dialogOpen, invoke } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { TAURI, dialogOpen, invoke } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 interface AddCommonProps extends React.PropsWithChildren {
     opened: boolean,
@@ -79,62 +46,68 @@ interface AddCommonProps extends React.PropsWithChildren {
     setLabels: React.Dispatch<string[]>,
     start: boolean,
     setStart: (b: boolean) => void,
+    sequential: boolean,
+    setSequential: (b: boolean) => void,
     priority: PriorityNumberType,
     setPriority: (p: PriorityNumberType) => void,
     disabled?: boolean,
 }
 
 function AddCommon(props: AddCommonProps) {
-    const rpcVersion = useServerRpcVersion();
     const { t } = useTranslation();
+    const rpcVersion = useServerRpcVersion();
 
-    return (
-        <>
-            <TorrentLocation
-                {...props.location}
-                inputLabel={t("modals.add.downloadDirectory")}
+    return <>
+        <TorrentLocation
+            {...props.location}
+            inputLabel={t("modals.add.downloadDirectory")}
+            disabled={props.disabled}
+            allowDefault
+        />
+        {rpcVersion >= 17
+            && <TorrentLabels
+                labels={props.labels}
+                setLabels={props.setLabels}
+                inputLabel={t("modals.add.labels")}
                 disabled={props.disabled}
+            />}
+        <Group>
+            <Checkbox
+                label={t("modals.add.startTorrent")}
+                checked={props.start}
+                disabled={props.disabled}
+                onChange={(e) => { props.setStart(e.currentTarget.checked); }}
+                my="xl"
             />
-            {rpcVersion >= 17 && (
-                <TorrentLabels
-                    labels={props.labels}
-                    setLabels={props.setLabels}
-                    inputLabel={t("modals.add.labels")}
+            {rpcVersion >= 18
+                && <Checkbox
+                    label={t("modals.add.sequential")}
+                    checked={props.sequential}
                     disabled={props.disabled}
-                />
-            )}
-            <Group>
-                <Checkbox
-                    label={t("modals.add.startTorrent")}
-                    checked={props.start}
-                    disabled={props.disabled}
-                    onChange={(e) => {
-                        props.setStart(e.currentTarget.checked);
-                    }}
+                    onChange={(e) => { props.setSequential(e.currentTarget.checked); }}
                     my="xl"
-                    styles={{ root: { flexGrow: 1 } }}
-                />
-                {props.children}
-                <SegmentedControl
-                    color={PriorityColors.get(props.priority)}
-                    value={String(props.priority)}
-                    onChange={(value) => {
-                        props.setPriority(+value as PriorityNumberType);
-                    }}
-                    disabled={props.disabled}
-                    data={Array.from(PriorityStrings.entries()).map(([k, v]) => ({
-                        value: String(k),
-                        label: t(`priority.${v.toLowerCase()}`),
-                    }))}
-                />
-            </Group>
-        </>
-    );
+                />}
+            <div style={{ flexGrow: 1 }} />
+            {props.children}
+            <SegmentedControl
+                color={PriorityColors.get(props.priority)}
+                value={String(props.priority)}
+                onChange={(value) => { props.setPriority(+value as PriorityNumberType); }}
+                disabled={props.disabled}
+                data={Array.from(PriorityStrings.entries()).map(([k, v]) => ({
+                    value: String(k),
+                    label: t(`torrents.priority.${v}`),
+                }))}
+            />
+        </Group>
+    </>;
 }
+
+export type TorrentSource = string | string[] | { files: File[] };
 
 interface AddCommonModalProps extends ModalState {
     serverName: string,
-    uri: string | File | undefined,
+    uri: TorrentSource | undefined,
     tabsRef: React.RefObject<ServerTabsRef>,
 }
 
@@ -143,6 +116,7 @@ function useCommonProps(opened: boolean) {
     const location = useTorrentLocation();
     const [labels, setLabels] = useState<string[]>([]);
     const [start, setStart] = useState<boolean>(true);
+    const [sequential, setSequential] = useState<boolean>(false);
     const [priority, setPriority] = useState<PriorityNumberType>(0);
 
     useEffect(() => {
@@ -155,51 +129,39 @@ function useCommonProps(opened: boolean) {
             if (config.values.interface.addTorrentPriority === "remember selection") {
                 setPriority(config.values.interface.addTorrentPrioritySelection);
             } else {
-                setPriority(
-                    (AddTorrentPriorityOptions.indexOf(
-                        config.values.interface.addTorrentPriority,
-                    ) - 1) as PriorityNumberType,
-                );
+                setPriority((AddTorrentPriorityOptions.indexOf(
+                    config.values.interface.addTorrentPriority) - 1) as PriorityNumberType);
             }
+            setSequential(config.values.interface.addTorrentSequential);
         }
     }, [config, opened]);
 
-    const props = useMemo<AddCommonProps>(
-        () => ({
-            opened,
-            location,
-            labels,
-            setLabels,
-            start,
-            setStart,
-            priority,
-            setPriority,
-        }),
-        [opened, location, labels, start, priority],
-    );
+    const props = useMemo<AddCommonProps>(() => ({
+        opened,
+        location,
+        labels,
+        setLabels,
+        start,
+        setStart,
+        sequential,
+        setSequential,
+        priority,
+        setPriority,
+    }), [opened, location, labels, start, sequential, priority]);
 
-    return useMemo(
-        () => ({
-            location,
-            start,
-            priority,
-            props,
-            onAdd: () => {
-                config.values.interface.addTorrentStartSelection = start;
-                config.values.interface.addTorrentPrioritySelection = priority;
-            },
-        }),
-        [config, location, priority, props, start],
-    );
+    return useMemo(() => ({
+        props,
+        onAdd: () => {
+            config.values.interface.addTorrentStartSelection = start;
+            config.values.interface.addTorrentPrioritySelection = priority;
+            config.values.interface.addTorrentSequential = sequential;
+        },
+    }), [config, props, start, priority, sequential]);
 }
 
-function TabSwitchDropdown({
-    tabsRef,
-}: {
-    tabsRef: React.RefObject<ServerTabsRef>,
-}) {
-    const serverConfig = useContext(ServerConfigContext);
+function TabSwitchDropdown({ tabsRef }: { tabsRef: React.RefObject<ServerTabsRef> }) {
     const { t } = useTranslation();
+    const serverConfig = useContext(ServerConfigContext);
 
     const [value, setValue] = useState(serverConfig.name);
 
@@ -207,401 +169,307 @@ function TabSwitchDropdown({
         setValue(serverConfig.name);
     }, [serverConfig]);
 
-    const onChange = useCallback(
-        (value: string) => {
-            setValue(value);
-            const tabIndex = tabsRef.current
-                ?.getOpenTabs()
-                .findIndex((v) => v === value);
-            if (tabIndex !== undefined) tabsRef.current?.switchTab(tabIndex);
-        },
-        [tabsRef],
-    );
+    const onChange = useCallback((value: string) => {
+        setValue(value);
+        const tabIndex = tabsRef.current?.getOpenTabs().findIndex((v) => v === value);
+        if (tabIndex !== undefined) tabsRef.current?.switchTab(tabIndex);
+    }, [tabsRef]);
 
-    return tabsRef.current == null ? (
-        <></>
-    ) : (
-        <Menu shadow="md" width={200} position="bottom-start">
-            <Menu.Target>
-                <Button variant="subtle" title={t("modals.add.switchServer")}>
-                    {value}
-                </Button>
-            </Menu.Target>
+    return (
+        tabsRef.current == null
+            ? <></>
+            : <Menu shadow="md" width={200} position="bottom-start">
+                <Menu.Target>
+                    <Button variant="subtle" title={t("modals.add.switchServer")}>
+                        {value}
+                    </Button>
+                </Menu.Target>
 
-            <Menu.Dropdown>
-                {tabsRef.current.getOpenTabs().map((tab) => (
-                    <Menu.Item
-                        key={tab}
-                        onClick={() => {
-                            onChange(tab);
-                        }}
-                    >
-                        {tab}
-                    </Menu.Item>
-                ))}
-            </Menu.Dropdown>
-        </Menu>
+                <Menu.Dropdown>
+                    {tabsRef.current.getOpenTabs().map((tab) =>
+                        <Menu.Item key={tab} onClick={() => { onChange(tab); }}>{tab}</Menu.Item>)}
+                </Menu.Dropdown>
+            </Menu>
     );
 }
 
 export function AddMagnet(props: AddCommonModalProps) {
+    const { t } = useTranslation();
     const serverData = useServerTorrentData();
     const [magnet, setMagnet] = useState<string>("");
-    const { t } = useTranslation();
+    const [interval, setIntervalSeconds] = useState<number | string>(0);
+    const links = useMemo(() => magnet.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== ""), [magnet]);
 
     useEffect(() => {
         if (props.opened) {
+            setIntervalSeconds(0);
             if (typeof props.uri === "string") setMagnet(props.uri);
             else setMagnet("");
         }
     }, [props.uri, props.opened]);
 
-    const [magnetData, setMagnetData] = useState<{
-        hash: string,
-        trackers: string[],
-    }>();
-
-    useEffect(() => {
-        setMagnetData(decodeMagnetLink(magnet));
-    }, [magnet]);
-
-    const [existingTorrent, setExistingTorrent] = useState<Torrent>();
-
-    useEffect(() => {
-        if (magnetData !== undefined && magnetData.hash !== "") {
-            const torrent = serverData.torrents.find(
-                (t) => t.hashString === magnetData.hash,
-            );
-            setExistingTorrent(torrent);
-        } else {
-            setExistingTorrent(undefined);
-        }
-    }, [serverData, props.serverName, magnetData]);
+    const magnetData = useMemo(() => links.length === 1 ? decodeMagnetLink(links[0]) : undefined, [links]);
+    const existingTorrent = magnetData?.hash
+        ? serverData.torrents.find((torrent) => torrent.hashString === magnetData.hash)
+        : undefined;
 
     const common = useCommonProps(props.opened);
-    const { close } = props;
+    const { close, serverName } = props;
     const addMutation = useAddTorrent(
-        useCallback(
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (response: any) => {
-                const duplicate = response.arguments["torrent-duplicate"];
-                if (duplicate !== undefined) {
-                    notifications.show({
-                        title: t("modals.add.torrentAlreadyExists"),
-                        message: duplicate.name,
-                        color: "green",
-                    });
-                }
-                const added = response.arguments["torrent-added"];
-                if (added !== undefined) {
-                    notifications.show({
-                        title: t("modals.add.torrentAdded"),
-                        message: added.name,
-                        color: "green",
-                    });
-                }
-            },
-            [t],
-        ),
-        useCallback(
-            (e) => {
-                console.error("Failed to add torrent:", e);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        useCallback((response: any) => {
+            const duplicate = response.arguments["torrent-duplicate"];
+            if (duplicate !== undefined) {
                 notifications.show({
-                    title: t("modals.add.errorAddingTorrent"),
-                    message: String(e),
-                    color: "red",
+                    title: t("modals.add.notifications.torrentAlreadyExists"),
+                    message: duplicate.name,
+                    color: "green",
                 });
-            },
-            [t],
-        ),
+            }
+            const added = response.arguments["torrent-added"];
+            if (added !== undefined) {
+                notifications.show({
+                    title: t("modals.add.notifications.torrentAdded"),
+                    message: added.name,
+                    color: "green",
+                });
+            }
+        }, [t]),
+        useCallback((e) => {
+            console.error("Failed to add torrent:", e);
+            notifications.show({
+                title: t("modals.add.notifications.errorAddingTorrent"),
+                message: String(e),
+                color: "red",
+            });
+        }, [t]),
     );
-    const mutateAddTrackers = useTorrentAddTrackers();
+    const trackerMutation = useTorrentAddTrackers();
+
+    // capturing client here instead of the mutation hook to maintain it
+    // throughout the batch regardless of server switches or closed tabs
+    const client = useTransmissionClient();
 
     const onAdd = useCallback(() => {
-        if (magnet === "") return;
+        if (links.length === 0) return;
 
-        common.onAdd();
-        if (existingTorrent === undefined) {
-            addMutation.mutate(
-                {
-                    url: magnet,
-                    downloadDir: common.location.path,
-                    labels: common.props.labels,
-                    paused: !common.start,
-                    bandwidthPriority: common.priority,
-                },
-            );
-            common.location.addPath(common.location.path);
-        } else {
-            mutateAddTrackers(
-                { torrentId: existingTorrent.id, trackers: magnetData?.trackers ?? [] },
-                {
-                    onSuccess: () => {
+        const queue = links.map((link) => {
+            const { hash, trackers } = decodeMagnetLink(link);
+            const torrentId = hash === "" ? undefined : serverData.torrents.find((t) => t.hashString === hash)?.id;
+            return { link, trackers, torrentId };
+        });
+
+        const processQueue = async () => {
+            const total = queue.length;
+            const notificationId = total > 1
+                ? notifications.show({
+                    message: t("modals.add.notifications.processingMagnetLinks", { current: 1, total }),
+                    color: "blue",
+                    autoClose: false,
+                })
+                : undefined;
+
+            for (const [index, { link, trackers, torrentId }] of queue.entries()) {
+                if (index > 0 && notificationId !== undefined) {
+                    for (let seconds = Number(interval); seconds > 0; seconds--) {
+                        notifications.update({
+                            id: notificationId,
+                            message: t("modals.add.notifications.nextLink", { current: index, total, seconds }),
+                        });
+                        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+                    }
+                    notifications.update({
+                        id: notificationId,
+                        message: t("modals.add.notifications.processingMagnetLinks", { current: index + 1, total }),
+                    });
+                }
+
+                if (torrentId === undefined) {
+                    await addMutation.mutateAsync({
+                        client,
+                        serverName,
+                        url: link,
+                        downloadDir: common.props.location.path,
+                        labels: common.props.labels,
+                        paused: !common.props.start,
+                        sequential_download: common.props.sequential,
+                        bandwidthPriority: common.props.priority,
+                        canRename: false,
+                    }).catch(() => {
+                        // useAddTorrent reports the error. Continue with the next link.
+                    });
+                } else {
+                    try {
+                        await trackerMutation.mutateAsync({ client, serverName, torrentId, trackers });
                         notifications.show({
-                            message: t("modals.add.trackersUpdated"),
+                            message: t("modals.add.notifications.trackersUpdated"),
                             color: "green",
                         });
-                    },
-                },
-            );
-        }
+                    } catch (error) {
+                        console.error("Failed to add trackers:", error);
+                        notifications.show({
+                            title: t("modals.add.notifications.errorAddingTrackers"),
+                            message: String(error),
+                            color: "red",
+                        });
+                    }
+                }
+            }
+
+            if (notificationId !== undefined) {
+                notifications.update({
+                    id: notificationId,
+                    message: t("modals.add.notifications.processedMagnetLinks", { count: total }),
+                    color: "blue",
+                    autoClose: true,
+                });
+            }
+        };
+
+        common.onAdd();
+        common.props.location.addPath(common.props.location.path);
         setMagnet("");
         close();
-    }, [
-        existingTorrent,
-        close,
-        addMutation,
-        magnet,
-        common,
-        mutateAddTrackers,
-        magnetData,
-        t,
-    ]);
+        void processQueue();
+    }, [links, client, serverName, serverData.torrents, common, addMutation, trackerMutation, close, interval, t]);
 
     const config = useContext(ConfigContext);
-    const shouldOpen =
-    !config.values.interface.skipAddDialog || typeof props.uri !== "string";
+    const shouldOpen = !config.values.interface.skipAddDialog || typeof props.uri !== "string";
     useEffect(() => {
-        if (props.opened && !shouldOpen) {
+        // magnet state can be stale from a previous dialog session in this
+        // commit; only auto-add once it has synced with the uri
+        if (props.opened && !shouldOpen && magnet === props.uri) {
             onAdd();
         }
-    }, [onAdd, props.opened, shouldOpen]);
+    }, [onAdd, props.opened, shouldOpen, magnet, props.uri]);
 
-    return (
-        <>
-            {props.opened && shouldOpen && (
-                <HkModal
-                    opened={true}
-                    onClose={close}
-                    centered
-                    size="lg"
-                    styles={{ title: { flexGrow: 1 } }}
-                    title={
-                        <Flex w="100%" align="center" justify="space-between">
-                            <span>{t("modals.add.addByMagnet")}</span>
-                            {TAURI && <TabSwitchDropdown tabsRef={props.tabsRef} />}
-                        </Flex>
-                    }
-                >
-                    <Divider my="sm" />
-                    <TextInput
-                        label={t("modals.add.link")}
-                        w="100%"
-                        value={magnet}
-                        onChange={(e) => {
-                            setMagnet(e.currentTarget.value);
-                        }}
-                        error={
-                            existingTorrent === undefined
-                                ? undefined
-                                : t("modals.add.torrentAlreadyExists")
-                        }
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="off"
-                        spellCheck="false"
-                    />
-                    <AddCommon
-                        {...common.props}
-                        disabled={existingTorrent !== undefined}
-                    />
-                    <Divider my="sm" />
-                    <Group position="center" spacing="md">
-                        <Button
-                            onClick={onAdd}
-                            variant="filled"
-                            data-autofocus
-                            disabled={
-                                existingTorrent !== undefined &&
-                (magnetData?.trackers.length ?? 0) === 0
-                            }
-                        >
-                            {existingTorrent === undefined
-                                ? t("modals.add.add")
-                                : t("modals.add.addTrackers")}
-                        </Button>
-                        <Button onClick={props.close} variant="light">
-                            {t("modals.add.cancel")}
-                        </Button>
-                    </Group>
-                </HkModal>
-            )}
-        </>
-    );
+    const addDisabled = existingTorrent !== undefined && (magnetData?.trackers.length ?? 0) === 0;
+
+    return <>
+        {props.opened && shouldOpen
+            && <HkModal
+                opened={true}
+                onClose={close}
+                centered
+                size="xl"
+                styles={{ title: { flexGrow: 1 } }}
+                title={<Flex w="100%" align="center" justify="space-between">
+                    <span>{t("modals.add.titleMagnet")}</span>
+                    {TAURI && <TabSwitchDropdown tabsRef={props.tabsRef} />}
+                </Flex>}
+            >
+                <Divider my="sm" />
+                <Textarea
+                    label={t("modals.add.magnetLinks")}
+                    w="100%"
+                    value={magnet}
+                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => { setMagnet(e.currentTarget.value); }}
+                    onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+                        if (e.key === "Enter" && e.ctrlKey && !addDisabled) onAdd();
+                    }}
+                    error={existingTorrent === undefined
+                        ? undefined
+                        : t("modals.add.torrentAlreadyExists")}
+                    data-autofocus
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck="false"
+                    autosize
+                    minRows={6}
+                    maxRows={25}
+                />
+                <AddCommon {...common.props} disabled={existingTorrent !== undefined}>
+                    {links.length > 1 && <Group gap="xs">
+                        <Text size="sm">{t("modals.add.linkInterval")}</Text>
+                        <NumberInput
+                            aria-label={t("modals.add.linkInterval")}
+                            w="5rem"
+                            min={0}
+                            allowNegative={false}
+                            allowDecimal={false}
+                            value={interval}
+                            onChange={setIntervalSeconds}
+                        />
+                    </Group>}
+                </AddCommon>
+                <Divider my="sm" />
+                <Group justify="center" gap="md">
+                    <Button
+                        onClick={onAdd}
+                        variant="filled"
+                        disabled={addDisabled}
+                    >
+                        {existingTorrent === undefined ? t("modals.add.add") : t("modals.add.addTrackers")}
+                    </Button>
+                    <Button onClick={props.close} variant="light">{t("modals.add.cancel")}</Button>
+                </Group>
+            </HkModal>}
+    </>;
 }
 
-async function readLocalTorrent(file: File): Promise<string> {
-    return await new Promise((resolve) => {
+async function readLocalTorrent(file: File): Promise<TorrentFileData> {
+    return await new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onloadend = () => {
-            const b64 = (reader.result as string).match(
-                /data:[^/]*\/[^;]*;base64,(.*)/,
-            )?.[1];
-            if (b64 === undefined) {
-                throw Error("Error reading file");
-            }
-            resolve(b64);
+        reader.onload = () => {
+            resolve({
+                torrentPath: "",
+                metadata: (reader.result as string).split(",")[1],
+                name: file.name,
+                hash: "",
+                files: null,
+                trackers: [],
+                length: 0,
+            });
+        };
+        reader.onerror = () => {
+            reject(new Error(file.name));
         };
         reader.readAsDataURL(file);
     });
 }
 
-function useTauriReadFile(
-    props: AddCommonModalProps,
+function useReadTorrents(
+    { opened, uri, close }: AddCommonModalProps,
     torrentData: TorrentFileData[] | undefined,
-    setTorrentData: React.Dispatch<
-        React.SetStateAction<TorrentFileData[] | undefined>
-    >,
+    setTorrentData: React.Dispatch<React.SetStateAction<TorrentFileData[] | undefined>>,
 ) {
     const { t } = useTranslation();
     useEffect(() => {
-        if (TAURI && props.opened && torrentData === undefined) {
-            const readFile = async (path: string | string[] | null) => {
-                if (path == null) {
-                    return undefined;
-                }
-                if (Array.isArray(path)) {
-                    return await Promise.all(
-                        path.map(
-                            async (p) =>
-                                await invoke<TorrentFileData>("read_file", { path: p }),
-                        ),
-                    );
-                }
-                return [await invoke<TorrentFileData>("read_file", { path })];
-            };
+        if (!opened || torrentData !== undefined) return;
 
-            let uri = props.uri;
-            if (typeof uri === "string" && uri.startsWith("file://")) {
-                uri = decodeURIComponent(uri.substring(7));
-            }
+        const read = async () => {
+            if (typeof uri === "object" && "files" in uri) return await Promise.all(uri.files.map(readLocalTorrent));
+            if (!TAURI) return undefined;
 
-            const pathPromise =
-        typeof uri === "string"
-            ? Promise.resolve(uri)
-            : dialogOpen({
-                title: t("modals.add.selectTorrentFile"),
-                filters: [
-                    {
-                        name: "Torrent",
-                        extensions: ["torrent"],
-                    },
-                ],
+            const selection = uri ?? await dialogOpen({
+                title: t("modals.add.selectTorrentFileDialog"),
+                filters: [{
+                    name: t("modals.common.torrentFile"),
+                    extensions: ["torrent"],
+                }],
                 multiple: true,
             });
-
-            pathPromise
-                .then(readFile)
-                .then((torrentData) => {
-                    setTorrentData(torrentData);
-                    if (torrentData === undefined) {
-                        props.close();
-                    }
-                })
-                .catch((e) => {
-                    notifications.show({
-                        title: t("modals.add.errorReadingTorrent"),
-                        message: String(e),
-                        color: "red",
-                    });
-                    props.close();
-                });
-        }
-    }, [props, setTorrentData, torrentData, t]);
-}
-
-function useWebappReadFile(
-    props: AddCommonModalProps,
-    filesInputRef: React.RefObject<HTMLInputElement>,
-    close: () => void,
-    setTorrentData: React.Dispatch<
-        React.SetStateAction<TorrentFileData[] | undefined>
-    >,
-) {
-    const { t } = useTranslation();
-    useEffect(() => {
-        if (!TAURI && props.opened) {
-            if (props.uri === undefined) {
-                if (filesInputRef.current != null) {
-                    filesInputRef.current.value = "";
-                    filesInputRef.current.click();
-                }
-                close();
-            } else {
-                const file = props.uri as File;
-                readLocalTorrent(file)
-                    .then((b64) => {
-                        setTorrentData([
-                            {
-                                torrentPath: "",
-                                metadata: b64,
-                                name: file.name,
-                                hash: "",
-                                files: null,
-                                trackers: [],
-                                length: 0,
-                            },
-                        ]);
-                    })
-                    .catch(() => {
-                        notifications.show({
-                            title: t("modals.add.errorReadingFile"),
-                            message: file.name,
-                            color: "red",
-                        });
-                        close();
-                    });
-            }
-        }
-    }, [props.opened, props.uri, close, filesInputRef, setTorrentData, t]);
-}
-
-function useFilesInput(
-    filesInputRef: React.RefObject<HTMLInputElement>,
-    close: () => void,
-    setTorrentData: React.Dispatch<TorrentFileData[] | undefined>,
-) {
-    const { t } = useTranslation();
-    useEffect(() => {
-        const input = filesInputRef.current;
-        const fileInputListener = (e: Event) => {
-            const element = e.target as HTMLInputElement;
-            if (element.files == null) {
-                close();
-            } else {
-                const files = [...element.files];
-                Promise.all(files.map(readLocalTorrent))
-                    .then((filesData) => {
-                        setTorrentData(
-                            filesData.map((b64, i) => ({
-                                torrentPath: "",
-                                metadata: b64,
-                                name: files[i].name,
-                                hash: "",
-                                files: null,
-                                trackers: [],
-                                length: 0,
-                            })),
-                        );
-                    })
-                    .catch((e) => {
-                        notifications.show({
-                            title: t("modals.add.errorReadingFile"),
-                            message: e,
-                            color: "red",
-                        });
-                        close();
-                    });
-            }
+            if (selection == null || selection.length === 0) return undefined;
+            const paths = Array.isArray(selection) ? selection : [selection];
+            return await Promise.all(paths.map(async (item) => {
+                const path = item.startsWith("file://") ? decodeURIComponent(item.substring(7)) : item;
+                return await invoke<TorrentFileData>("read_file", { path });
+            }));
         };
 
-        if (!TAURI) {
-            input?.addEventListener("change", fileInputListener);
-        }
-        return () => {
-            if (!TAURI) input?.removeEventListener("change", fileInputListener);
-        };
-    }, [close, filesInputRef, setTorrentData, t]);
+        read().then((files) => {
+            if (files === undefined) close();
+            else setTorrentData(files);
+        }).catch((e) => {
+            notifications.show({
+                title: t(TAURI ? "modals.add.notifications.errorReadingTorrent" : "modals.add.notifications.errorReadingFile"),
+                message: String(e),
+                color: "red",
+            });
+            close();
+        });
+    }, [opened, uri, close, setTorrentData, torrentData, t]);
 }
 
 interface TorrentFileData {
@@ -618,33 +486,40 @@ interface TorrentFileData {
 }
 
 export function AddTorrent(props: AddCommonModalProps) {
+    const { t } = useTranslation();
     const config = useContext(ConfigContext);
     const serverData = useServerTorrentData();
     const common = useCommonProps(props.opened);
     const [torrentData, setTorrentData] = useState<TorrentFileData[]>();
-    const { t } = useTranslation();
+    const [remaining, setRemaining] = useState<TorrentFileData[]>([]);
+    const [torrentName, setTorrentName] = useState("");
+    const defaultTorrentName = useMemo(() => {
+        if (torrentData === undefined || torrentData.length < 1) return "";
+        return fileSystemSafeName(torrentData[0].name.replace(/\.torrent$/i, ""));
+    }, [torrentData]);
 
     const existingTorrent = useMemo(() => {
         if (torrentData !== undefined && torrentData.length === 1) {
-            return serverData.torrents.find(
-                (t) => t.hashString === torrentData[0].hash,
-            );
+            return serverData.torrents.find((t) => t.hashString === torrentData[0].hash);
         }
         return undefined;
     }, [serverData.torrents, torrentData]);
 
-    const { close } = props;
+    const { close, serverName } = props;
 
-    const filesInputRef = useRef<HTMLInputElement>(null);
+    useReadTorrents(props, torrentData, setTorrentData);
 
-    useFilesInput(filesInputRef, close, setTorrentData);
-    useWebappReadFile(props, filesInputRef, close, setTorrentData);
-    useTauriReadFile(props, torrentData, setTorrentData);
+    const modalClose = useCallback(() => {
+        if (remaining.length > 0) {
+            setTorrentData([remaining[0]]);
+            setRemaining(remaining.slice(1));
+        } else {
+            setTorrentData(undefined);
+            close();
+        }
+    }, [close, remaining]);
 
-    const fileTree = useMemo(
-        () => new CachedFileTree(torrentData?.[0]?.hash ?? "", -1),
-        [torrentData],
-    );
+    const fileTree = useMemo(() => new CachedFileTree(torrentData?.[0]?.hash ?? "", -1), [torrentData]);
     const [wantedSize, setWantedSize] = useState(0);
 
     const { data, refetch } = useFileTree("filetreebrief", fileTree);
@@ -656,75 +531,81 @@ export function AddTorrent(props: AddCommonModalProps) {
             setWantedSize(fileTree.getWantedSize());
             void refetch();
         } else {
-            const totalSize = torrentData.reduce(
-                (total, { length }) => total + length,
-                0,
-            );
+            const totalSize = torrentData.reduce((total, { length }) => total + length, 0);
             setWantedSize(totalSize);
         }
     }, [torrentData, fileTree, refetch]);
 
     const unwantedHandler = useUnwantedFiles(fileTree, false);
 
-    const onCheckboxChange = useCallback(
-        (entryPath: string, state: boolean) => {
-            unwantedHandler(entryPath, state);
-            setWantedSize(fileTree.getWantedSize());
-        },
-        [fileTree, unwantedHandler],
-    );
+    const onCheckboxChange = useCallback((entryPath: string, state: boolean) => {
+        unwantedHandler(entryPath, state);
+        setWantedSize(fileTree.getWantedSize());
+    }, [fileTree, unwantedHandler]);
 
-    const setAllWanted = useCallback(
-        (wanted: boolean) => {
-            onCheckboxChange(fileTree.tree.fullpath, wanted);
-            void refetch();
-        },
-        [fileTree, onCheckboxChange, refetch],
-    );
+    const setAllWanted = useCallback((wanted: boolean) => {
+        onCheckboxChange(fileTree.tree.fullpath, wanted);
+        void refetch();
+    }, [fileTree, onCheckboxChange, refetch]);
+
+    const pathMutation = useMutateTorrentPath();
 
     const addMutation = useAddTorrent(
-        useCallback(
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (response: any, vars: TorrentAddQueryParams) => {
-                const duplicate = response.arguments["torrent-duplicate"];
-                if (duplicate !== undefined) {
-                    notifications.show({
-                        title: t("modals.add.torrentAlreadyExists"),
-                        message: duplicate.name,
-                        color: "green",
-                    });
-                }
-                const added = response.arguments["torrent-added"];
-                if (added !== undefined) {
-                    notifications.show({
-                        title: t("modals.add.torrentAdded"),
-                        message: added.name,
-                        color: "green",
-                    });
-                }
-                if (
-                    TAURI &&
-          config.values.app.deleteAdded &&
-          vars.filePath !== undefined
-                ) {
-                    void invoke("remove_file", { path: vars.filePath });
-                }
-            },
-            [config.values.app.deleteAdded, t],
-        ),
-        useCallback(
-            (e) => {
-                console.error("Failed to add torrent:", e);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        useCallback((response: any, vars: TorrentAddQueryParams) => {
+            const duplicate = response.arguments["torrent-duplicate"];
+            if (duplicate !== undefined) {
                 notifications.show({
-                    title: t("modals.add.errorAddingTorrent"),
-                    message: String(e),
-                    color: "red",
+                    title: t("modals.add.notifications.torrentAlreadyExists"),
+                    message: duplicate.name,
+                    color: "green",
                 });
-            },
-            [t],
-        ),
+            }
+            const added = response.arguments["torrent-added"];
+            if (added !== undefined) {
+                notifications.show({
+                    title: t("modals.add.notifications.torrentAdded"),
+                    message: added.name,
+                    color: "green",
+                });
+
+                const safeName = fileSystemSafeName(vars.name ?? "_");
+
+                if (TAURI && vars.canRename && added.name != safeName) {
+                    pathMutation.mutate(
+                        {
+                            client: vars.client,
+                            torrentId: added.id,
+                            path: added.name,
+                            name: safeName,
+                        },
+                        {
+                            onError: (e) => {
+                                notifications.show({
+                                    title: t("modals.add.notifications.errorRenamingTorrent"),
+                                    message: String(e),
+                                    color: "red",
+                                });
+                            },
+                        });
+                }
+            }
+            if (TAURI && config.values.app.deleteAdded && vars.filePath !== undefined) {
+                void invoke("remove_file", { path: vars.filePath });
+            }
+        }, [config.values.app.deleteAdded, pathMutation, t]),
+        useCallback((e) => {
+            console.error("Failed to add torrent:", e);
+            notifications.show({
+                title: t("modals.add.notifications.errorAddingTorrent"),
+                message: String(e),
+                color: "red",
+            });
+        }, [t]),
     );
-    const mutateAddTrackers = useTorrentAddTrackers();
+    const { mutate: mutateAddTrackers } = useTorrentAddTrackers();
+
+    const client = useTransmissionClient();
 
     const onAdd = useCallback(() => {
         if (torrentData === undefined) return;
@@ -732,202 +613,160 @@ export function AddTorrent(props: AddCommonModalProps) {
         common.onAdd();
 
         if (existingTorrent === undefined) {
-            void Promise.all(
-                torrentData.map(async (td) => {
-                    return await addMutation.mutateAsync({
-                        metainfo: td.metadata,
-                        downloadDir: common.location.path,
-                        labels: common.props.labels,
-                        paused: !common.start,
-                        bandwidthPriority: common.priority,
-                        unwanted: (td.files == null || torrentData.length > 1) ? undefined : fileTree.getUnwanted(),
-                        filePath: td.torrentPath,
-                    });
-                }),
-            );
+            for (const td of torrentData) {
+                addMutation.mutate({
+                    client,
+                    serverName,
+                    metainfo: td.metadata,
+                    downloadDir: common.props.location.path,
+                    labels: common.props.labels,
+                    paused: !common.props.start,
+                    sequential_download: common.props.sequential,
+                    bandwidthPriority: common.props.priority,
+                    unwanted: (td.files == null || torrentData.length > 1) ? undefined : fileTree.getUnwanted(),
+                    canRename: torrentData.length === 1,
+                    name: torrentName,
+                    filePath: td.torrentPath,
+                });
+            }
 
-            common.location.addPath(common.location.path);
+            common.props.location.addPath(common.props.location.path);
         } else {
             mutateAddTrackers(
-                { torrentId: existingTorrent.id, trackers: torrentData[0].trackers },
+                { client, serverName, torrentId: existingTorrent.id, trackers: torrentData[0].trackers },
                 {
                     onSuccess: () => {
                         notifications.show({
-                            message: t("modals.add.trackersUpdated"),
+                            message: t("modals.add.notifications.trackersUpdated"),
                             color: "green",
                         });
                     },
                     onSettled: () => {
-                        if (
-                            TAURI &&
-              config.values.app.deleteAdded &&
-              torrentData[0].torrentPath !== undefined
-                        ) {
+                        if (TAURI && config.values.app.deleteAdded && torrentData[0].torrentPath !== undefined) {
                             void invoke("remove_file", { path: torrentData[0].torrentPath });
                         }
                     },
                 },
             );
         }
-        setTorrentData(undefined);
-        close();
-    }, [
-        torrentData,
-        existingTorrent,
-        close,
-        common,
-        addMutation,
-        fileTree,
-        mutateAddTrackers,
-        config,
-        t,
-    ]);
+        modalClose();
+    }, [client, serverName, torrentData, torrentName, existingTorrent, modalClose, common, addMutation, fileTree, mutateAddTrackers, config, t]);
 
-    const shouldOpen =
-    !config.values.interface.skipAddDialog && torrentData !== undefined;
+    const shouldOpen = !config.values.interface.skipAddDialog && torrentData !== undefined;
     useEffect(() => {
-        if (torrentData !== undefined && !shouldOpen) {
+        // torrentName state lags torrentData by one commit; only auto-add
+        // once it has synced to the default name (same guard as AddMagnet)
+        if (torrentData !== undefined && !shouldOpen && torrentName === defaultTorrentName) {
             onAdd();
         }
-    }, [onAdd, torrentData, shouldOpen]);
+    }, [onAdd, torrentData, shouldOpen, torrentName, defaultTorrentName]);
 
-    const modalClose = useCallback(() => {
-        setTorrentData(undefined);
-        close();
-    }, [close]);
-
-    const names = useMemo(() => {
-        if (torrentData === undefined) return [];
-
-        return torrentData.map((td) => td.name);
-    }, [torrentData]);
+    useEffect(() => {
+        setTorrentName(defaultTorrentName);
+    }, [defaultTorrentName, torrentData]);
 
     const torrentExists = existingTorrent !== undefined;
 
     const [fullScreen, toggleFullScreen] = useToggle();
 
-    return (
-        <>
-            {!TAURI && (
-                <input
-                    ref={filesInputRef}
-                    type="file"
-                    accept=".torrent"
-                    multiple
-                    style={{ position: "absolute", top: "-20rem", zIndex: -1 }}
-                />
-            )}
-            {shouldOpen && (
-                <HkModal
-                    opened={true}
-                    onClose={modalClose}
-                    centered
-                    size="lg"
-                    fullScreen={fullScreen}
-                    styles={{
-                        title: { flexGrow: 1 },
-                        content: {
-                            display: fullScreen ? "flex" : "block",
-                            flexDirection: "column",
-                        },
-                        body: {
-                            display: fullScreen ? "flex" : "block",
-                            flexDirection: "column",
-                            flexGrow: 1,
-                        },
-                    }}
-                    title={
-                        <Flex w="100%" align="center">
-                            <span>{t("modals.add.addTorrent")}</span>
-                            <Box sx={{ flexGrow: 1 }} />
-                            {TAURI && (
-                                <>
-                                    <TabSwitchDropdown tabsRef={props.tabsRef} />
-                                    <ActionIcon
-                                        onClick={() => {
-                                            toggleFullScreen();
-                                        }}
-                                    >
-                                        {fullScreen ? (
-                                            <Icon.FullscreenExit />
-                                        ) : (
-                                            <Icon.ArrowsFullscreen />
-                                        )}
-                                    </ActionIcon>
-                                </>
-                            )}
-                        </Flex>
-                    }
-                >
-                    <Divider my="sm" />
-                    {torrentExists ? (
-                        <Text color="red" fw="bold" fz="lg">
-                            {t("modals.add.torrentAlreadyExists")}
-                        </Text>
-                    ) : (
-                        <LimitedNamesList names={names} limit={1} />
-                    )}
-                    <AddCommon {...common.props} disabled={torrentExists}>
-                        {(wantedSize > 0 || torrentData[0].files != null) && (
-                            <Text>{bytesToHumanReadableStr(wantedSize)}</Text>
-                        )}
-                        {torrentData.length > 1 || torrentData[0].files == null ? (
-                            <></>
-                        ) : (
-                            <>
-                                <Button
-                                    variant="subtle"
-                                    disabled={torrentExists}
-                                    onClick={() => {
-                                        setAllWanted(true);
-                                    }}
-                                    title={t("modals.add.markAllWanted")}
-                                >
-                                    {t("modals.add.all")}
-                                </Button>
-                                <Button
-                                    variant="subtle"
-                                    disabled={torrentExists}
-                                    onClick={() => {
-                                        setAllWanted(false);
-                                    }}
-                                    title={t("modals.add.markAllUnwanted")}
-                                >
-                                    {t("modals.add.none")}
-                                </Button>
-                            </>
-                        )}
-                    </AddCommon>
-                    {torrentData.length > 1 || torrentData[0].files == null ? (
-                        <></>
-                    ) : (
-                        <Box w="100%" h="15rem" sx={{ position: "relative", flexGrow: 1 }}>
-                            <FileTreeTable
-                                fileTree={fileTree}
-                                data={data}
-                                brief
-                                onCheckboxChange={onCheckboxChange}
-                            />
-                        </Box>
-                    )}
-                    <Divider my="sm" />
-                    <Group position="center" spacing="md">
-                        <Button
-                            onClick={onAdd}
-                            variant="filled"
-                            data-autofocus
-                            disabled={torrentExists && torrentData[0].trackers.length === 0}
+    return (<>
+        {shouldOpen
+            && <HkModal
+                opened={true}
+                onClose={modalClose}
+                centered
+                size="xl"
+                fullScreen={fullScreen}
+                styles={{
+                    title: { flexGrow: 1 },
+                    content: { display: fullScreen ? "flex" : "block", flexDirection: "column" },
+                    body: { display: fullScreen ? "flex" : "block", flexDirection: "column", flexGrow: 1 },
+                }}
+                title={<Flex w="100%" align="center">
+                    <span>
+                        {t("modals.add.title")}
+                        {torrentData.length > 1 && ` (${torrentData.length})`}
+                    </span>
+                    <Box className={classes.flexGrow} />
+                    {TAURI && <>
+                        <TabSwitchDropdown tabsRef={props.tabsRef} />
+                        <ActionIcon
+                            variant="subtle"
+                            onClick={() => { toggleFullScreen(); }}
+                            title={t(fullScreen ? "modals.add.exitFullScreen" : "modals.add.fullScreen")}
+                            aria-label={t(fullScreen ? "modals.add.exitFullScreen" : "modals.add.fullScreen")}
                         >
-                            {!torrentExists
-                                ? t("modals.add.add")
-                                : t("modals.add.addTrackers")}
-                        </Button>
-                        <Button onClick={modalClose} variant="light">
-                            {t("modals.add.cancel")}
-                        </Button>
-                    </Group>
-                </HkModal>
-            )}
-        </>
-    );
+                            {fullScreen ? <Icon.FullscreenExit /> : <Icon.ArrowsFullscreen />}
+                        </ActionIcon>
+                    </>}
+                </Flex>}
+            >
+                <Divider my="sm" />
+                {torrentData.length > 1
+                    ? <LimitedNamesList names={torrentData.map((td) => td.name)} />
+                    : torrentExists
+                        ? <Text c="red" fw="bold" fz="lg">{t("modals.add.torrentAlreadyExists")}</Text>
+                        : <TextInput
+                            aria-label={t("createTorrent.torrentName")}
+                            disabled={!TAURI}
+                            value={torrentName}
+                            onChange={(e) => setTorrentName(e.target.value)}
+                        />}
+                <AddCommon {...common.props} disabled={torrentExists}>
+                    {(wantedSize > 0 || torrentData[0].files != null)
+                        && <Text>{bytesToHumanReadableStr(wantedSize)}</Text>}
+                    {(torrentData.length > 1 || torrentData[0].files == null)
+                        ? <></>
+                        : <>
+                            <Button
+                                variant="subtle"
+                                disabled={torrentExists}
+                                onClick={() => { setAllWanted(true); }}
+                                title={t("modals.add.markAllWanted")}
+                            >
+                                {t("modals.add.allWanted")}
+                            </Button>
+                            <Button
+                                variant="subtle"
+                                disabled={torrentExists}
+                                onClick={() => { setAllWanted(false); }}
+                                title={t("modals.add.markAllUnwanted")}
+                            >
+                                {t("modals.add.noneWanted")}
+                            </Button>
+                        </>}
+                </AddCommon>
+                {(torrentData.length > 1 || torrentData[0].files == null)
+                    ? <></>
+                    : <Box w="100%" h="15rem" className={classes.fileTreeContainer}>
+                        <FileTreeTable
+                            fileTree={fileTree}
+                            data={data}
+                            brief
+                            onCheckboxChange={onCheckboxChange}
+                        />
+                    </Box>}
+                <Divider my="sm" />
+                <Group justify="center" gap="md">
+                    <Button
+                        onClick={onAdd}
+                        variant="filled"
+                        data-autofocus
+                        disabled={torrentExists && torrentData[0].trackers.length === 0}
+                    >
+                        {!torrentExists ? t("modals.add.add") : t("modals.add.addTrackers")}
+                    </Button>
+                    {torrentData.length > 1 && <Button
+                        variant="light"
+                        onClick={() => {
+                            setTorrentData([torrentData[0]]);
+                            setRemaining(torrentData.slice(1));
+                        }}
+                    >
+                        {t("modals.add.configureIndividually")}
+                    </Button>}
+                    <Button onClick={modalClose} variant="light">{t("modals.add.cancel")}</Button>
+                </Group>
+            </HkModal>}
+    </>);
 }

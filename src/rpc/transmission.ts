@@ -55,13 +55,11 @@ export const PriorityStrings = new Map<PriorityNumberType, string>([
     [1, "High"],
 ]);
 
-export const PriorityColors = new Map<PriorityNumberType, ExtendedCustomColors>(
-    [
-        [-1, "yellow.6"],
-        [0, "teal"],
-        [1, "orange.7"],
-    ],
-);
+export const PriorityColors = new Map<PriorityNumberType, ExtendedCustomColors>([
+    [-1, "yellow.6"],
+    [0, "teal"],
+    [1, "orange.7"],
+]);
 
 export const TorrentMinimumFields = [
     "id", // number tr_torrent
@@ -126,7 +124,7 @@ export const TorrentFields = [
     "seedIdleMode", // number tr_inactvelimit
     "seedRatioLimit", // double tr_torrent
     "seedRatioMode", // number tr_ratiolimit
-    "sequentialDownload", // boolean download torrent pieces sequentially
+    "sequential_download", // boolean download torrent pieces sequentially
     "startDate", // number tr_stat
     "totalSize", // number tr_torrent_view
     "torrentFile", // string tr_info
@@ -137,7 +135,7 @@ export const TorrentFields = [
     "webseedsSendingToUs", // number tr_stat
 ] as const;
 
-export type TorrentFieldsType = (typeof TorrentFields)[number];
+export type TorrentFieldsType = typeof TorrentFields[number];
 
 // These fields should not be in main table because they take up a lot of data
 export const TorrentAllFields = [
@@ -157,7 +155,7 @@ export const TorrentAllFields = [
     "webseeds", // array of strings tr_tracker_view
 ] as const;
 
-export type TorrentAllFieldsType = (typeof TorrentAllFields)[number];
+export type TorrentAllFieldsType = typeof TorrentAllFields[number];
 
 export const TorrentMutableFields = [
     "bandwidthPriority", // number this torrent's bandwidth tr_priority_t
@@ -178,7 +176,7 @@ export const TorrentMutableFields = [
     "seedIdleMode", // number which seeding inactivity to use. See tr_idlelimit
     "seedRatioLimit", // double torrent-level seeding ratio
     "seedRatioMode", // number which ratio to use. See tr_ratiolimit
-    "sequentialDownload", // boolean download torrent pieces sequentially
+    "sequential_download", // boolean download torrent pieces sequentially
     "trackerAdd", // array DEPRECATED use trackerList instead
     "trackerList", // string string of announce URLs, one per line, and a blank line between tiers.
     "trackerRemove", // array DEPRECATED use trackerList instead
@@ -187,7 +185,7 @@ export const TorrentMutableFields = [
     "uploadLimited", // boolean true if uploadLimit is honored
 ] as const;
 
-export type TorrentMutableFieldsType = (typeof TorrentMutableFields)[number];
+export type TorrentMutableFieldsType = typeof TorrentMutableFields[number];
 
 export const TorrentFileFields = [
     "bytesCompleted", // number tr_file_view
@@ -195,13 +193,14 @@ export const TorrentFileFields = [
     "name", // string tr_file_view
 ] as const;
 
-export type TorrentFileFieldsType = (typeof TorrentFileFields)[number];
+export type TorrentFileFieldsType = typeof TorrentFileFields[number];
 
 // These fields are polled regularlly with torrent list
 export const SessionFields = [
     "alt-speed-down", // number: max global download speed (KBps)
     "alt-speed-enabled", // boolean: true means use the alt speeds
     "alt-speed-up", // number: max global upload speed (KBps)
+    "download-dir", // string: default path to download torrents
     "download-dir-free-space", // number: DEPRECATED Use the free-space method instead.
     "speed-limit-down-enabled", // boolean: true means enabled
     "speed-limit-down", // number: max global download speed (KBps)
@@ -209,7 +208,7 @@ export const SessionFields = [
     "speed-limit-up", // number: max global upload speed (KBps)
 ] as const;
 
-export type SessionFieldsType = (typeof SessionFields)[number];
+export type SessionFieldsType = typeof SessionFields[number];
 
 // These fields are polled once per session or when config is updated
 export const SessionAllFields = [
@@ -225,7 +224,6 @@ export const SessionAllFields = [
     "config-dir", // string: location of transmission's configuration directory
     "default-trackers", // list of default trackers to use on public torrents
     "dht-enabled", // boolean: true means allow dht in public torrents
-    "download-dir", // string: default path to download torrents
     "download-queue-enabled", // boolean: if true, limit how many torrents can be downloaded at once
     "download-queue-size", // number: max number of torrents to download at once (see download-queue-enabled)
     "encryption", // string: required, preferred, tolerated
@@ -256,6 +254,7 @@ export const SessionAllFields = [
     "seed-queue-size", // number: max number of torrents to uploaded at once (see seed-queue-enabled)
     "seedRatioLimit", // double: the default seed ratio for torrents to use
     "seedRatioLimited", // boolean: true if seedRatioLimit is honored by default
+    "sequential_download", // boolean download torrent pieces sequentially
     "start-added-torrents", // boolean: true means added torrents will be started right away
     "trash-original-torrent-files", // boolean: true means the .torrent file of added torrents will be deleted
     "units", // object: see below
@@ -263,7 +262,7 @@ export const SessionAllFields = [
     "version", // string: long version string $version ($revision)
 ] as const;
 
-export type SessionAllFieldsType = (typeof SessionAllFields)[number];
+export type SessionAllFieldsType = typeof SessionAllFields[number];
 
 export const TrackerStatsFields = [
     "announceState", // number
@@ -294,7 +293,7 @@ export const TrackerStatsFields = [
     "sitename", // string
 ] as const;
 
-export type TrackerStatsFieldsType = (typeof TrackerStatsFields)[number];
+export type TrackerStatsFieldsType = typeof TrackerStatsFields[number];
 
 export const PeerStatsFields = [
     "address", // string
@@ -313,9 +312,10 @@ export const PeerStatsFields = [
     "progress", // double
     "rateToClient", // (B/s) number
     "rateToPeer", // (B/s) number
+    "peer_id", // string, available since 4.1.0
 ] as const;
 
-export type PeerStatsFieldsType = (typeof PeerStatsFields)[number];
+export type PeerStatsFieldsType = typeof PeerStatsFields[number];
 
 export interface SessionStatEntry {
     uploadedBytes: number,
@@ -339,4 +339,4 @@ export const BandwidthGroupFields = [
     "speed-limit-up number", // max global upload speed (KBps)
 ] as const;
 
-export type BandwidthGroupFieldType = (typeof BandwidthGroupFields)[number];
+export type BandwidthGroupFieldType = typeof BandwidthGroupFields[number];

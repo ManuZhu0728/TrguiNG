@@ -18,7 +18,7 @@
 
 import { Buffer } from "buffer";
 
-import type { PriorityNumberType, SessionAllFieldsType, SessionStatistics, TorrentFieldsType } from "./transmission";
+import type { PriorityNumberType, SessionAllFieldsType, SessionStatistics, TorrentAllFieldsType } from "./transmission";
 import { SessionAllFields, SessionFields, TorrentAllFields } from "./transmission";
 import type { ServerConnection } from "../config";
 import type { BandwidthGroup, TorrentBase } from "./torrent";
@@ -26,6 +26,7 @@ import React, { useContext } from "react";
 import type { Batcher } from "@yornaath/batshit";
 import { create, keyResolver } from "@yornaath/batshit";
 import { mergeTrackerLists } from "trutil";
+import { translate } from "../i18n/translate";
 
 const RUST_BACKEND = "http://127.0.0.1:44321";
 
@@ -61,6 +62,7 @@ export interface TorrentAddParams {
     downloadDir: string,
     labels: string[],
     paused: boolean,
+    sequential_download: boolean,
     bandwidthPriority: PriorityNumberType,
     unwanted?: number[],
 }
@@ -77,7 +79,9 @@ export class TransmissionClient {
     headers: Record<string, string>;
     timeout: number;
     sessionInfo: SessionInfo;
+    insecure: boolean;
     ipsBatcher: Batcher<IpLookupResult, string>;
+    onSessionIdReset?: () => void;
 
     constructor(connection: ServerConnection, toastNotifications: boolean, toastNotificationSound: boolean, timeout = 15) {
         this.url = encodeURIComponent(connection.url);
@@ -95,6 +99,7 @@ export class TransmissionClient {
             this.headers.Authorization = auth;
         }
         this.timeout = timeout;
+        this.insecure = connection.acceptInvalidCerts === true;
         this.sessionInfo = {};
         this.hostname = "unknown";
         try {
@@ -122,23 +127,32 @@ export class TransmissionClient {
         return null;
     }
 
-    async _sendRpc(data: Record<string, unknown>) {
+    async _sendRpc(data: Record<string, unknown>, signal?: AbortSignal) {
+        const insecureParam = this.insecure ? "&insecure=true" : "";
         const url = this.url === ""
             ? "../rpc"
-            : `${RUST_BACKEND}/${data.method === "torrent-get" ? "torrentget" : "post"}?url=${this.url}`;
+            : `${RUST_BACKEND}/${data.method === "torrent-get" ? "torrentget" : "post"}?url=${this.url}${insecureParam}`;
         const body = JSON.stringify(data);
         let response = await fetch(
-            url, { method: "POST", redirect: "manual", headers: this.headers, body });
+            url, { method: "POST", redirect: "manual", headers: this.headers, body, signal });
 
         if (response.status === 409) {
             const sid = response.headers.get("X-Transmission-Session-Id");
             if (sid == null) {
-                throw new ApiError("Got 409 response without session id header");
+                throw new ApiError(translate("rpc.missingSessionId"));
             }
+            const previousSid = this.headers["X-Transmission-Session-Id"];
             this.headers["X-Transmission-Session-Id"] = sid;
+            // A changed session id means the daemon restarted / session expired;
+            // cached data for this server is stale. The first id received after
+            // startup is not a reset: dropping the queries then would discard the
+            // requests in flight and leave the list empty until the next poll.
+            if (previousSid !== undefined && previousSid !== sid) {
+                this.onSessionIdReset?.();
+            }
 
             response = await fetch(
-                url, { method: "POST", redirect: "manual", headers: this.headers, body });
+                url, { method: "POST", redirect: "manual", headers: this.headers, body, signal });
         }
 
         if (response.ok) {
@@ -151,28 +165,38 @@ export class TransmissionClient {
 
             return responseJson;
         } else if (response.type === "opaqueredirect") {
-            throw new Error("Server makes a redirect");
+            throw new Error(translate("rpc.redirect"));
         } else if (response.type === "error") {
-            throw new Error("Network error");
+            throw new Error(translate("rpc.networkError"));
         } else {
             console.log(response);
-            throw new Error(`Server returned error: ${response.status} (${response.statusText})`);
+            throw new Error(translate("rpc.httpError", { status: response.status, statusText: response.statusText }));
         }
     }
 
-    async getTorrents(fields: TorrentFieldsType[]): Promise<TorrentBase[]> {
+    /**
+     * Fetches torrents. Returns `[torrents, removed]`. When `diff` is true,
+     * requests only torrents that changed since the last poll
+     * ("recently-active") and the ids of recently-removed torrents; `removed`
+     * is then the list of removed ids. When `diff` is false, `removed` is
+     * undefined. Diff mode is supported only by RPC protocol version 15+.
+     */
+    async getTorrents(fields: TorrentAllFieldsType[], diff = false, ids?: number[], signal?: AbortSignal): Promise<[TorrentBase[], number[] | undefined]> {
         const request = {
             method: "torrent-get",
-            arguments: { fields },
+            arguments: { fields, ids: diff ? "recently-active" : ids },
         };
 
-        const response = await this._sendRpc(request);
+        const response = await this._sendRpc(request, signal);
 
         if (!isApiResponse(response)) {
-            throw new ApiError("torrent-get response is not torrents");
+            throw new ApiError(translate("rpc.invalidTorrents"));
         }
 
-        return response.arguments.torrents as TorrentBase[];
+        return [
+            response.arguments.torrents as TorrentBase[],
+            diff ? response.arguments.removed as number[] : undefined,
+        ];
     }
 
     async getTorrentDetails(id: number): Promise<TorrentBase> {
@@ -187,13 +211,13 @@ export class TransmissionClient {
         const response = await this._sendRpc(request);
 
         if (!isApiResponse(response)) {
-            throw new ApiError("torrent-get response is not torrents");
+            throw new ApiError(translate("rpc.invalidTorrents"));
         }
 
         const torrent = response.arguments.torrents.find((torrent: TorrentBase) => torrent.id === id);
 
         if (torrent === undefined) {
-            throw new ApiError(`Torrent with id ${id} was not found`);
+            throw new ApiError(translate("rpc.torrentNotFound", { id }));
         }
 
         return torrent;
@@ -208,7 +232,7 @@ export class TransmissionClient {
         const response = await this._sendRpc(request);
 
         if (!isApiResponse(response)) {
-            throw new ApiError("session-get response is not a session");
+            throw new ApiError(translate("rpc.invalidSession"));
         }
 
         return response.arguments;
@@ -234,6 +258,12 @@ export class TransmissionClient {
         };
 
         await this._sendRpc(request);
+    }
+
+    async getFreeSpace(path: string): Promise<number | null> {
+        const response = await this._sendRpc({ method: "free-space", arguments: { path } });
+        const bytes = response.arguments?.["size-bytes"];
+        return typeof bytes === "number" && bytes >= 0 ? bytes : null;
     }
 
     async getSessionStats(): Promise<SessionStatistics> {
@@ -306,14 +336,17 @@ export class TransmissionClient {
     }
 
     async torrentAdd(params: TorrentAddParams) {
-        const { url, unwanted, downloadDir, ...other } = params;
         const request = {
             method: "torrent-add",
             arguments: {
-                filename: url,
-                "download-dir": downloadDir !== "" ? downloadDir : undefined,
-                "files-unwanted": unwanted,
-                ...other,
+                filename: params.url,
+                metainfo: params.metainfo,
+                "download-dir": params.downloadDir !== "" ? params.downloadDir : undefined,
+                "files-unwanted": params.unwanted,
+                labels: params.labels,
+                paused: params.paused,
+                sequential_download: params.sequential_download,
+                bandwidthPriority: params.bandwidthPriority,
             },
         };
 
@@ -368,13 +401,13 @@ export class TransmissionClient {
 
         const response = await this._sendRpc(getRequest);
         if (!isApiResponse(response)) {
-            throw new ApiError("torrent-get response is not torrents");
+            throw new ApiError(translate("rpc.invalidTorrents"));
         }
 
         const torrents = response.arguments.torrents;
 
         if (!Array.isArray(torrents) || torrents.length < 1) {
-            throw new ApiError("Torrent not found");
+            throw new ApiError(translate("rpc.noTorrent"));
         }
 
         const currentTrackers = (torrents[0].trackerList as string)

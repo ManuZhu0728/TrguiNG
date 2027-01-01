@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { MantineNumberSize } from "@mantine/core";
+import type { MantineSize } from "@mantine/core";
 import { ActionIcon, useMantineColorScheme } from "@mantine/core";
 import * as Icon from "react-bootstrap-icons";
 import FontSizeIcon from "svg/icons/fontsize.svg";
@@ -25,58 +25,41 @@ import { VersionModal } from "components/modals/version";
 import { useDisclosure, useHotkeys } from "@mantine/hooks";
 import { modKeyString } from "trutil";
 import { useFontSize } from "themehooks";
-
 import { useTranslation } from "react-i18next";
 
-export function ColorSchemeToggle(props: {
-    sz?: string,
-    btn?: MantineNumberSize,
-}) {
+export function ColorSchemeToggle(props: { sz?: string, btn?: MantineSize }) {
+    const { t } = useTranslation();
     const { colorScheme, toggleColorScheme } = useMantineColorScheme();
     const dark = colorScheme === "dark";
-    const { t } = useTranslation();
 
     useHotkeys([
-        [
-            "mod + U",
-            () => {
-                toggleColorScheme();
-            },
-        ],
+        ["mod + U", () => { toggleColorScheme(); }],
     ]);
 
     return (
         <ActionIcon
             variant="default"
             size={props.btn}
-            onClick={() => {
-                toggleColorScheme();
-            }}
-            title={t("toolbar.toggleColorScheme", {
-                hotkey: modKeyString() + " + U",
-            })}
+            onClick={() => { toggleColorScheme(); }}
+            title={t("toolbar.toggleColorScheme", { hotkey: `${modKeyString()} + U` })}
             my="auto"
         >
-            {dark ? (
-                <Icon.Sun size={props.sz} color="yellow" />
-            ) : (
-                <Icon.MoonStars size={props.sz} color="blue" />
-            )}
+            {dark
+                ? <Icon.Sun size={props.sz} color="yellow" />
+                : <Icon.MoonStars size={props.sz} color="blue" />}
         </ActionIcon>
     );
 }
 
-export function ShowVersion(props: { sz?: string, btn?: MantineNumberSize }) {
-    const [
-        showVersionModal,
-        { open: openVersionModal, close: closeVersionModal },
-    ] = useDisclosure(false);
+export function ShowVersion(props: { sz?: string, btn?: MantineSize }) {
     const { t } = useTranslation();
+    const [showVersionModal, { open: openVersionModal, close: closeVersionModal }] = useDisclosure(false);
 
     return (
         <>
             <VersionModal opened={showVersionModal} close={closeVersionModal} />
             <ActionIcon
+                variant="subtle"
                 size={props.btn}
                 onClick={openVersionModal}
                 title={t("toolbar.showVersion")}
@@ -89,30 +72,23 @@ export function ShowVersion(props: { sz?: string, btn?: MantineNumberSize }) {
     );
 }
 
-export function FontSizeToggle(props: { sz?: string, btn?: MantineNumberSize }) {
-    const { toggle } = useFontSize();
+export function FontSizeToggle({ sz = "1.1rem", btn = "lg" }: { sz?: string, btn?: MantineSize }) {
     const { t } = useTranslation();
+    const { toggle } = useFontSize();
 
     useHotkeys([
-        [
-            "mod + =",
-            () => {
-                toggle();
-            },
-        ],
+        ["mod + =", () => { toggle(); }],
     ]);
 
     return (
         <ActionIcon
             variant="default"
-            size={props.btn ?? "lg"}
-            onClick={() => {
-                toggle();
-            }}
-            title={t("toolbar.toggleFontSize", { hotkey: modKeyString() + " + =" })}
+            size={btn}
+            onClick={() => { toggle(); }}
+            title={t("toolbar.toggleFontSize", { hotkey: `${modKeyString()} + =` })}
             my="auto"
         >
-            <FontSizeIcon width={props.sz ?? "1.1rem"} height={props.sz ?? "1.1rem"} fill="currentColor" />
+            <FontSizeIcon width={sz} height={sz} fill="currentColor" />
         </ActionIcon>
     );
 }

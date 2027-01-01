@@ -16,25 +16,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useTranslation } from "react-i18next";
 import { Button, Checkbox, Divider, Group, Text } from "@mantine/core";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { ModalState } from "./common";
-import {
-    HkModal,
-    TorrentLocation,
-    TorrentsNames,
-    useTorrentLocation,
-} from "./common";
+import { HkModal, TorrentLocation, TorrentsNames, useTorrentLocation } from "./common";
 import { useTorrentChangeDirectory } from "queries";
 import { notifications } from "@mantine/notifications";
 import { useServerSelectedTorrents, useServerTorrentData } from "rpc/torrent";
-import { useTranslation } from "react-i18next";
 
 export function MoveModal(props: ModalState) {
+    const { t } = useTranslation();
     const serverData = useServerTorrentData();
     const serverSelected = useServerSelectedTorrents();
     const [moveData, setMoveData] = useState<boolean>(true);
-    const { t } = useTranslation();
 
     const location = useTorrentLocation();
     const { setPath, addPath } = location;
@@ -63,15 +58,7 @@ export function MoveModal(props: ModalState) {
         );
 
         props.close();
-    }, [
-        changeDirectory,
-        serverSelected,
-        location.path,
-        moveData,
-        props,
-        addPath,
-        t,
-    ]);
+    }, [changeDirectory, serverSelected, location.path, moveData, props, addPath, t]);
 
     const calculateInitialLocation = useCallback(() => {
         const [id] = [...serverSelected];
@@ -79,43 +66,36 @@ export function MoveModal(props: ModalState) {
         return torrent?.downloadDir ?? "";
     }, [serverData.torrents, serverSelected]);
 
+    const wasOpened = useRef(false);
     useEffect(() => {
-        if (props.opened) setPath(calculateInitialLocation());
+        if (props.opened && !wasOpened.current) setPath(calculateInitialLocation());
+        wasOpened.current = props.opened;
     }, [props.opened, setPath, calculateInitialLocation]);
 
-    return (
-        <>
-            {props.opened && (
-                <HkModal
-                    opened={props.opened}
-                    onClose={props.close}
-                    title={t("move.title")}
-                    centered
-                    size="lg"
-                >
-                    <Divider my="sm" />
-                    <Text mb="md">{t("move.enterNewLocation")}</Text>
-                    <TorrentsNames />
-                    <TorrentLocation {...location} focusPath />
-                    <Checkbox
-                        label={t("move.moveData")}
-                        checked={moveData}
-                        onChange={(e) => {
-                            setMoveData(e.currentTarget.checked);
-                        }}
-                        my="xl"
-                    />
-                    <Divider my="sm" />
-                    <Group position="center" spacing="md">
-                        <Button onClick={onMove} variant="filled">
-                            {t("move.move")}
-                        </Button>
-                        <Button onClick={props.close} variant="light">
-                            {t("move.cancel")}
-                        </Button>
-                    </Group>
-                </HkModal>
-            )}
-        </>
-    );
+    return <>
+        {props.opened
+            && <HkModal
+                opened={props.opened}
+                onClose={props.close}
+                title={t("move.title")}
+                centered
+                size="lg"
+            >
+                <Divider my="sm" />
+                <Text mb="md">{t("move.enterNewLocation")}</Text>
+                <TorrentsNames />
+                <TorrentLocation {...location} focusPath />
+                <Checkbox
+                    label={t("move.moveData")}
+                    checked={moveData}
+                    onChange={(e) => { setMoveData(e.currentTarget.checked); }}
+                    my="xl"
+                />
+                <Divider my="sm" />
+                <Group justify="center" gap="md">
+                    <Button onClick={onMove} variant="filled">{t("move.move")}</Button>
+                    <Button onClick={props.close} variant="light">{t("move.cancel")}</Button>
+                </Group>
+            </HkModal>}
+    </>;
 }

@@ -17,22 +17,21 @@
  */
 
 import React from "react";
+import type { AvailableLanguage } from "./i18n/language";
+import { isAvailableLanguage } from "./i18n/language";
+import { translate } from "./i18n/translate";
 import type {
-    SortingState,
-    ColumnSizingState,
-    VisibilityState,
-    ColumnOrderState,
+    SortingState, ColumnSizingState, VisibilityState, ColumnOrderState,
 } from "@tanstack/react-table";
-import type { ColorScheme, DefaultMantineColor } from "@mantine/core";
+import type { MantineColorScheme, DefaultMantineColor } from "@mantine/core";
 import type { PriorityNumberType } from "rpc/transmission";
-const { readConfigText, writeConfigText } = await import(
-    /* webpackChunkName: "taurishim" */ "taurishim"
-);
+const { readConfigText, writeConfigText } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 export interface ServerConnection {
     url: string,
     username: string,
     password: string,
+    acceptInvalidCerts?: boolean,
 }
 
 export interface PathMapping {
@@ -52,6 +51,7 @@ export interface ServerConfig {
         torrentsMinimized: number,
         details: number,
     },
+    diffPolling: boolean,
 }
 
 export interface SortByConfig {
@@ -59,68 +59,36 @@ export interface SortByConfig {
     desc: boolean,
 }
 
-interface TableSettings {
+export interface TableSettings {
     columnVisibility: Record<string, boolean>,
     columnOrder: string[],
     columnSizes: Record<string, number>,
     sortBy: SortByConfig[],
 }
 
-const TableNames = [
-    "torrents",
-    "filetree",
-    "filetreebrief",
-    "trackers",
-    "peers",
-] as const;
-export type TableName = (typeof TableNames)[number];
+const TableNames = ["torrents", "filetree", "filetreebrief", "trackers", "peers"] as const;
+export type TableName = typeof TableNames[number];
 
 export type SplitType = "vertical" | "horizontal" | "sidebar";
 
-const FilterSections = [
-    "Status",
-    "Directories",
-    "Labels",
-    "Trackers",
-    "Errors",
-] as const;
-export type FilterSectionName = (typeof FilterSections)[number];
+const FilterSections = ["Status", "Directories", "Labels", "Trackers", "Errors", "CrossSeed"] as const;
+export type FilterSectionName = typeof FilterSections[number];
 
 const StatusFilters = [
-    "All Torrents",
-    "Downloading",
-    "Completed",
-    "Active",
-    "Inactive",
-    "Running",
-    "Stopped",
-    "Error",
-    "Waiting",
-    "Magnetizing",
+    "All Torrents", "Downloading", "Completed", "Active", "Inactive", "Running", "Stopped", "Error", "Waiting", "Magnetizing",
 ] as const;
-export type StatusFilterName = (typeof StatusFilters)[number];
+export type StatusFilterName = typeof StatusFilters[number];
 type StatusFiltersVisibility = Record<StatusFilterName, boolean>;
 
 const StatusbarSections = [
-    "Connection",
-    "Download speed ",
-    "Upload speed",
-    "Free space",
-    "Total",
-    "Selected",
+    "Connection", "Download speed ", "Upload speed", "Free space", "Total", "Selected",
 ] as const;
-export type StatusbarSectionName = (typeof StatusbarSections)[number];
+type StatusbarSectionName = typeof StatusbarSections[number];
 
 const DetailsSections = [
-    "General",
-    "Files",
-    "Pieces",
-    "Peers",
-    "Trackers",
-    "<spacer>",
-    "Server statistics",
+    "General", "Files", "Pieces", "Peers", "Trackers", "<spacer>", "Server statistics",
 ] as const;
-export type DetailsSectionsName = (typeof DetailsSections)[number];
+type DetailsSectionsName = typeof DetailsSections[number];
 
 export type SectionsVisibility<S extends string> = Array<{
     section: S,
@@ -129,18 +97,9 @@ export type SectionsVisibility<S extends string> = Array<{
 
 export const WindowMinimizeOptions = ["minimize", "hide"] as const;
 export const WindowCloseOptions = ["hide", "close", "quit"] as const;
-export const DeleteTorrentDataOptions = [
-    "default off",
-    "default on",
-    "remember selection",
-] as const;
+export const DeleteTorrentDataOptions = ["default off", "default on", "remember selection"] as const;
 export const AddTorrentStartOptions = DeleteTorrentDataOptions;
-export const AddTorrentPriorityOptions = [
-    "default low",
-    "default normal",
-    "default high",
-    "remember selection",
-] as const;
+export const AddTorrentPriorityOptions = ["default low", "default normal", "default high", "remember selection"] as const;
 export const DateFormatOptions = [
     "dd-mm-yyyy",
     "dd/mm/yyyy",
@@ -150,14 +109,13 @@ export const DateFormatOptions = [
     "yyyy/mm/dd",
 ] as const;
 export const TimeFormatOptions = ["12h", "24h"] as const;
-export type WindowMinimizeOption = (typeof WindowMinimizeOptions)[number];
-export type WindowCloseOption = (typeof WindowCloseOptions)[number];
-export type DeleteTorrentDataOption = (typeof DeleteTorrentDataOptions)[number];
-export type AddTorrentStartOption = (typeof AddTorrentStartOptions)[number];
-export type AddTorrentPriorityOption =
-  (typeof AddTorrentPriorityOptions)[number];
-export type DateFormatOption = (typeof DateFormatOptions)[number];
-export type TimeFormatOption = (typeof TimeFormatOptions)[number];
+export type WindowMinimizeOption = typeof WindowMinimizeOptions[number];
+export type WindowCloseOption = typeof WindowCloseOptions[number];
+export type DeleteTorrentDataOption = typeof DeleteTorrentDataOptions[number];
+export type AddTorrentStartOption = typeof AddTorrentStartOptions[number];
+export type AddTorrentPriorityOption = typeof AddTorrentPriorityOptions[number];
+export type DateFormatOption = typeof DateFormatOptions[number];
+export type TimeFormatOption = typeof TimeFormatOptions[number];
 
 export interface ColorSetting {
     color: DefaultMantineColor,
@@ -195,18 +153,19 @@ interface Settings {
         showTrayIcon: boolean,
         onMinimize: WindowMinimizeOption,
         onClose: WindowCloseOption,
+        language?: AvailableLanguage,
         fontSizeBase: number,
         fontSize: number,
     },
     interface: {
-        theme: ColorScheme | undefined,
+        theme: MantineColorScheme,
         tables: Record<TableName, TableSettings>,
         sashSizes: Record<SplitType, [number, number]>,
         filterSections: SectionsVisibility<FilterSectionName>,
         statusFiltersVisibility: StatusFiltersVisibility,
         compactDirectories: boolean,
         recursiveDirectories: boolean,
-        showFilterGroupSize: boolean,
+        showSizesInFilters: boolean,
         selectFilterGroupOnDbClk: boolean,
         statusBarSections: SectionsVisibility<StatusbarSectionName>,
         statusBarGlobalSpeeds: boolean,
@@ -217,8 +176,10 @@ interface Settings {
         flatFileTree: boolean,
         mainSplit: SplitType,
         skipAddDialog: boolean,
+        grabFocusOnAdd: boolean,
         addTorrentStart: AddTorrentStartOption,
         addTorrentStartSelection: boolean,
+        addTorrentSequential: boolean,
         addTorrentPriority: AddTorrentPriorityOption,
         addTorrentPrioritySelection: PriorityNumberType, // normal priority
         deleteTorrentData: DeleteTorrentDataOption,
@@ -242,11 +203,13 @@ interface Settings {
 
 const DefaultColumnVisibility: Partial<Record<TableName, VisibilityState>> = {
     torrents: {
+        relatedCount: false,
         sizeWhenDone: false,
         leftUntilDone: false,
         downloadedEver: false,
         uploadedEver: false,
         simpleRatio: false,
+        uploadRatioProgress: false,
         eta: false,
         tracker: false,
         trackerStatus: false,
@@ -311,19 +274,14 @@ const DefaultSettings: Settings = {
         fontSize: 0.9,
     },
     interface: {
-        theme: undefined,
-        tables: Object.fromEntries(
-            TableNames.map((table) => [
-                table,
-                {
-                    columns: [],
-                    columnVisibility: DefaultColumnVisibility[table] ?? {},
-                    columnOrder: [],
-                    columnSizes: {},
-                    sortBy: [],
-                },
-            ]),
-        ) as unknown as Record<TableName, TableSettings>,
+        theme: "auto",
+        tables: Object.fromEntries(TableNames.map((table) => [table, {
+            columns: [],
+            columnVisibility: DefaultColumnVisibility[table] ?? {},
+            columnOrder: [],
+            columnSizes: {},
+            sortBy: [],
+        }])) as unknown as Record<TableName, TableSettings>,
         sashSizes: {
             vertical: [70, 30],
             horizontal: [20, 80],
@@ -331,7 +289,7 @@ const DefaultSettings: Settings = {
         },
         filterSections: FilterSections.map((section) => ({
             section,
-            visible: true,
+            visible: section !== "CrossSeed",
         })),
         statusFiltersVisibility: Object.fromEntries(
             StatusFilters.map((filterName) => [
@@ -341,7 +299,7 @@ const DefaultSettings: Settings = {
         ) as Record<StatusFilterName, boolean>,
         compactDirectories: false,
         recursiveDirectories: true,
-        showFilterGroupSize: false,
+        showSizesInFilters: true,
         selectFilterGroupOnDbClk: false,
         statusBarSections: StatusbarSections.map((section) => ({
             section,
@@ -358,8 +316,10 @@ const DefaultSettings: Settings = {
         flatFileTree: false,
         mainSplit: "vertical",
         skipAddDialog: false,
+        grabFocusOnAdd: true,
         addTorrentStart: "default on",
         addTorrentStartSelection: true,
+        addTorrentSequential: false,
         addTorrentPriority: "default normal",
         addTorrentPrioritySelection: 0, // normal priority
         deleteTorrentData: "default off",
@@ -368,15 +328,7 @@ const DefaultSettings: Settings = {
         sortLastSaveDirs: false,
         preconfiguredLabels: [],
         preconfiguredDirs: [],
-        ignoredTrackerPrefixes: [
-            "t",
-            "tr",
-            "tk",
-            "tracker",
-            "bt",
-            "open",
-            "opentracker",
-        ],
+        ignoredTrackerPrefixes: ["t", "tr", "tk", "tracker", "bt", "open", "opentracker"],
         defaultTrackers: [...DefaultTrackerList],
         styleOverrides: {
             dark: {},
@@ -395,25 +347,55 @@ const DefaultSettings: Settings = {
     configVersion: 1,
 };
 
+// Older Chinese builds stored translated labels instead of stable section IDs.
+const legacySections = new Map<string, FilterSectionName | StatusbarSectionName | DetailsSectionsName>([
+    ["种子状态", "Status"], ["数据目录", "Directories"], ["用户标签", "Labels"],
+    ["服务器分布", "Trackers"], ["错误分布", "Errors"],
+    ["连接状态", "Connection"], ["下载速度", "Download speed "], ["上传速度", "Upload speed"],
+    ["剩余空间", "Free space"], ["列表总大小", "Total"], ["选中大小", "Selected"],
+    ["常规", "General"], ["文件", "Files"], ["块", "Pieces"], ["用户", "Peers"],
+    ["Tracker", "Trackers"], ["分割", "<spacer>"], ["数据统计", "Server statistics"],
+]);
+
+interface StoredInterface {
+    filterSections?: SectionsVisibility<string>,
+    statusBarSections?: SectionsVisibility<string>,
+    detailsTabs?: SectionsVisibility<string>,
+    showSizesInFilters?: boolean,
+    showFilterGroupSize?: boolean,
+}
+
+function migrateInterfaceSettings(settings: StoredInterface) {
+    for (const sections of [settings.filterSections, settings.statusBarSections, settings.detailsTabs]) {
+        for (const item of sections ?? []) {
+            item.section = legacySections.get(item.section) ?? item.section;
+        }
+    }
+    if (settings.showFilterGroupSize !== undefined) {
+        settings.showSizesInFilters ??= settings.showFilterGroupSize;
+        delete settings.showFilterGroupSize;
+    }
+}
+
 export class Config {
     values = DefaultSettings;
+    private clearLegacyLanguage = false;
 
     async read() {
-        const merge = (
-            await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")
-        ).default;
+        const merge = (await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")).default;
         try {
             const text = await readConfigText();
-            merge(this.values, JSON.parse(text));
+            const stored = JSON.parse(text) as { interface?: StoredInterface };
+            if (stored.interface !== undefined) migrateInterfaceSettings(stored.interface);
+            merge(this.values, stored);
             const overrides = this.values.interface.styleOverrides;
+            const activeTheme = this.values.interface.theme === "auto" ? "light" : this.values.interface.theme;
             if (overrides.color !== undefined) {
-                overrides[this.values.interface.theme ?? "light"].color =
-          overrides.color;
+                overrides[activeTheme].color = overrides.color;
                 overrides.color = undefined;
             }
             if (overrides.backgroundColor !== undefined) {
-                overrides[this.values.interface.theme ?? "light"].backgroundColor =
-          overrides.backgroundColor;
+                overrides[activeTheme].backgroundColor = overrides.backgroundColor;
                 overrides.backgroundColor = undefined;
             }
             if (this.values.openTabs !== undefined) {
@@ -421,28 +403,29 @@ export class Config {
                 this.values.openTabs = undefined;
             }
             if (this.values.interface.progressbarStyle !== undefined) {
-                this.values.interface.animatedProgressbars =
-          this.values.interface.progressbarStyle === "animated";
-                this.values.interface.colorfulProgressbars =
-          this.values.interface.progressbarStyle === "colorful";
+                this.values.interface.animatedProgressbars = this.values.interface.progressbarStyle === "animated";
+                this.values.interface.colorfulProgressbars = this.values.interface.progressbarStyle === "colorful";
                 this.values.interface.progressbarStyle = undefined;
+            }
+            const legacyLanguage = localStorage.getItem("i18nextLng");
+            if (isAvailableLanguage(legacyLanguage)) {
+                this.values.app.language ??= legacyLanguage;
+                this.clearLegacyLanguage = true;
             }
         } catch (e) {
             console.log(e);
         }
+
+        // Ignore unsupported or legacy language values; undefined means automatic.
+        if (!isAvailableLanguage(this.values.app.language)) this.values.app.language = undefined;
 
         // sanitize data
         this.values.app.openTabs = this.values.app.openTabs.filter(
             (name) => this.values.servers.find((s) => s.name === name) !== undefined,
         );
 
-        this.values.servers = this.values.servers.map((s) => ({
-            ...s,
-            connection: {
-                ...s.connection,
-                password: deobfuscate(s.connection.password),
-            },
-        }));
+        this.values.servers = this.values.servers.map(
+            (s) => ({ ...s, connection: { ...s.connection, password: deobfuscate(s.connection.password) } }));
 
         if (this.values.app.lastTab >= this.values.app.openTabs.length) {
             this.values.app.lastTab = -1;
@@ -453,22 +436,22 @@ export class Config {
 
     async save() {
         const values = { ...this.values };
-        values.servers = values.servers.map((s) => ({
-            ...s,
-            connection: {
-                ...s.connection,
-                password: obfuscate(s.connection.password),
-            },
-        }));
+        values.servers = values.servers.map(
+            (s) => ({ ...s, connection: { ...s.connection, password: obfuscate(s.connection.password) } }));
         const configText = JSON.stringify(values, null, "    ");
         await writeConfigText(configText);
+        // Once saved, switching back to Auto must not restore the old preference.
+        if (this.clearLegacyLanguage) {
+            localStorage.removeItem("i18nextLng");
+            this.clearLegacyLanguage = false;
+        }
     }
 
     getTheme() {
         return this.values.interface.theme;
     }
 
-    setTheme(value: ColorScheme) {
+    setTheme(value: MantineColorScheme) {
         this.values.interface.theme = value;
     }
 
@@ -485,9 +468,7 @@ export class Config {
     }
 
     getOpenServers(): ServerConfig[] {
-        return this.values.servers.filter((s) =>
-            this.values.app.openTabs.includes(s.name),
-        );
+        return this.values.servers.filter((s) => this.values.app.openTabs.includes(s.name));
     }
 
     setServers(servers: ServerConfig[]) {
@@ -574,26 +555,19 @@ export class Config {
 
     async tryMergeInterfaceSettings(obj: Record<string, unknown>) {
         const meta = obj.meta as Record<string, unknown>;
-        if (
-            !Object.prototype.hasOwnProperty.call(obj, "meta") ||
-      !Object.prototype.hasOwnProperty.call(obj, "interface") ||
-      !Object.prototype.hasOwnProperty.call(obj.meta, "configType") ||
-      !Object.prototype.hasOwnProperty.call(obj.meta, "configVersion") ||
-      meta.configType !== "trguing interface settings"
-        ) {
-            throw new Error(
-                "File does not appear to contain valid trguing interface settings",
-            );
+        if (!Object.prototype.hasOwnProperty.call(obj, "meta")
+            || !Object.prototype.hasOwnProperty.call(obj, "interface")
+            || !Object.prototype.hasOwnProperty.call(obj.meta, "configType")
+            || !Object.prototype.hasOwnProperty.call(obj.meta, "configVersion")
+            || meta.configType !== "trguing interface settings") {
+            throw new Error(translate("settings.invalidInterfaceSettings"));
         }
-        if ((meta.configVersion as number) > this.values.configVersion) {
+        if (meta.configVersion as number > this.values.configVersion) {
             throw new Error(
-                "This interface settings file was generated by a newer " +
-          "version of TrguiNG and can not be safely imported",
-            );
+                translate("settings.newerInterfaceSettings"));
         }
-        const merge = (
-            await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")
-        ).default;
+        const merge = (await import(/* webpackChunkName: "lodash" */ "lodash-es/merge")).default;
+        migrateInterfaceSettings(obj.interface as StoredInterface);
         merge(this.values.interface, obj.interface);
         await this.save();
     }
@@ -601,8 +575,7 @@ export class Config {
     cleanup() {
         const dirs = this.values.interface.preconfiguredDirs;
         this.values.interface.preconfiguredDirs = dirs.filter(
-            (s, i) => s !== "" && i === dirs.indexOf(s),
-        );
+            (s, i) => s !== "" && i === dirs.indexOf(s));
         for (const server of this.values.servers) {
             server.pathMappings = server.pathMappings.filter((m) => m.from !== "");
         }
@@ -617,16 +590,22 @@ export const ServerConfigContext = React.createContext<ServerConfig>({
     expandedDirFilters: [],
     lastSaveDirs: [],
     intervals: { session: 0, torrents: 0, torrentsMinimized: 0, details: 0 },
+    diffPolling: false,
 });
+
+// Diff polling requires rpc-version 15+ (recently-active ids). Legacy configs
+// may hold string values from earlier revisions; anything but true is off.
+export function isDiffPollingEnabled(
+    diffPolling: boolean | undefined, rpcVersion: number): boolean {
+    return diffPolling === true && rpcVersion >= 15;
+}
 
 // Following functions are moved from trutil.ts to minimize dependencies
 
 // Simple obfuscation to avoid storing passwords in plain text
 // Not meant to be secure, just to avoid casual snooping
-const base64 =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
-const rotation =
-  "HfxgnvteJy86p0ZPDdIYmc5r[kOj9EowACSWG7is%VNBXMhKFa2UlL31bzu4RQTq:";
+const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+const rotation = "HfxgnvteJy86p0ZPDdIYmc5r[kOj9EowACSWG7is%VNBXMhKFa2UlL31bzu4RQTq:";
 
 function obfuscate(s: string) {
     const b64 = b64EncodeUnicode("TrguiNG:" + s);
@@ -652,19 +631,13 @@ function deobfuscate(s: string) {
 }
 
 function b64EncodeUnicode(str: string) {
-    return btoa(
-        encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function (match, p1) {
-            return String.fromCharCode(parseInt(p1, 16));
-        }),
-    );
+    return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function (match, p1) {
+        return String.fromCharCode(parseInt(p1, 16));
+    }));
 }
 
 function b64DecodeUnicode(str: string) {
-    return decodeURIComponent(
-        Array.prototype.map
-            .call(atob(str), function (c: string) {
-                return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
-            })
-            .join(""),
-    );
+    return decodeURIComponent(Array.prototype.map.call(atob(str), function (c: string) {
+        return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(""));
 }

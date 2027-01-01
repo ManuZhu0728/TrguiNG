@@ -21,6 +21,7 @@ import type { SplitType } from "config";
 import { ConfigContext } from "config";
 import React, { useCallback, useContext } from "react";
 import Split from "react-split";
+import classes from "./splitlayout.module.css";
 
 interface SplitLayoutProps {
     mainSplit: SplitType,
@@ -29,128 +30,51 @@ interface SplitLayoutProps {
     bottom: React.ReactNode | undefined,
 }
 
-// The left is filters, right is torrents, bottom is details.
-// Depending on mainSplit it may actually be "left", "midle", "right".
-export function SplitLayout({
-    mainSplit,
-    left,
-    right,
-    bottom,
-}: SplitLayoutProps) {
+// The sidebar spans the full height, with details below the torrent list only.
+export function SplitLayout({ mainSplit, left, right, bottom }: SplitLayoutProps) {
     const config = useContext(ConfigContext);
+    const sidebar = mainSplit === "sidebar";
+    const filterSash = sidebar ? "sidebar" : "horizontal";
+    const detailsDirection = sidebar ? "vertical" : mainSplit;
 
-    const onVerticalDragEnd = useCallback(
-        (sizes: [number, number]) => {
-            config.setSashSizes("vertical", sizes);
-        },
-        [config],
-    );
-    const onHorizontalDragEnd = useCallback(
-        (sizes: [number, number]) => {
-            config.setSashSizes("horizontal", sizes);
-        },
-        [config],
-    );
-    const onSidebarDragEnd = useCallback(
-        (sizes: [number, number]) => {
-            config.setSashSizes("sidebar", sizes);
-        },
-        [config],
-    );
+    const onVerticalDragEnd = useCallback((sizes: [number, number]) => {
+        config.setSashSizes("vertical", sizes);
+    }, [config]);
+    const onHorizontalDragEnd = useCallback((sizes: [number, number]) => {
+        config.setSashSizes(filterSash, sizes);
+    }, [config, filterSash]);
 
-    if (mainSplit === "sidebar") {
-        const rightPane =
-      bottom === undefined ? (
-          right
-      ) : (
-          <Split
-              direction="vertical"
-              sizes={config.getSashSizes("vertical")}
-              snapOffset={0}
-              gutterSize={6}
-              className="split-vertical"
-              onDragEnd={onVerticalDragEnd}
-          >
-              {right}
-              {bottom}
-          </Split>
-      );
-
-        return (
-            <Box
-                sx={(theme) => ({
-                    flexGrow: 1,
-                    "& .gutter": {
-                        backgroundColor:
-              theme.colorScheme === "dark"
-                  ? theme.colors.gray[7]
-                  : theme.colors.gray[3],
-                    },
-                })}
-            >
-                {left === undefined ? (
-                    rightPane
-                ) : (
-                    <Split
-                        direction="horizontal"
-                        sizes={config.getSashSizes("sidebar")}
-                        snapOffset={0}
-                        gutterSize={6}
-                        className="split-horizontal"
-                        onDragEnd={onSidebarDragEnd}
-                    >
-                        {left}
-                        {rightPane}
-                    </Split>
-                )}
-            </Box>
-        );
-    }
-
-    const top =
-    left === undefined ? (
-        right
-    ) : (
-        <Split
+    const withFilters = (content: React.ReactNode) => left === undefined
+        ? content
+        : <Split
             direction="horizontal"
-            sizes={config.getSashSizes("horizontal")}
+            sizes={config.getSashSizes(filterSash)}
             snapOffset={0}
             gutterSize={6}
             className="split-horizontal"
             onDragEnd={onHorizontalDragEnd}
         >
             {left}
-            {right}
-        </Split>
-    );
+            {content}
+        </Split>;
+
+    const withDetails = (content: React.ReactNode) => bottom === undefined
+        ? content
+        : <Split
+            direction={detailsDirection}
+            sizes={config.getSashSizes("vertical")}
+            snapOffset={0}
+            gutterSize={6}
+            className={`split-${detailsDirection}`}
+            onDragEnd={onVerticalDragEnd}
+        >
+            {content}
+            {bottom}
+        </Split>;
 
     return (
-        <Box
-            sx={(theme) => ({
-                flexGrow: 1,
-                "& .gutter": {
-                    backgroundColor:
-            theme.colorScheme === "dark"
-                ? theme.colors.gray[7]
-                : theme.colors.gray[3],
-                },
-            })}
-        >
-            {bottom === undefined ? (
-                top
-            ) : (
-                <Split
-                    direction={mainSplit}
-                    sizes={config.getSashSizes("vertical")}
-                    snapOffset={0}
-                    gutterSize={6}
-                    className={`split-${mainSplit}`}
-                    onDragEnd={onVerticalDragEnd}
-                >
-                    {top}
-                    {bottom}
-                </Split>
-            )}
+        <Box className={classes.splitLayoutContainer}>
+            {sidebar ? withFilters(withDetails(right)) : withDetails(withFilters(right))}
         </Box>
     );
 }

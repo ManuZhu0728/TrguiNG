@@ -16,7 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Anchor, Box, Divider, Flex, Grid, Text, Title } from "@mantine/core";
+import { useTranslation } from "react-i18next";
+import { Anchor, Box, Divider, Flex, Grid, Text } from "@mantine/core";
 import type { ModalState } from "./common";
 import { HkModal } from "./common";
 import appVersionJson from "build/version.json";
@@ -26,11 +27,12 @@ import TauriLogo from "svg/tauri.svg";
 import AppLogo from "svg/app.svg";
 import { Github } from "react-bootstrap-icons";
 import { UAParser } from "ua-parser-js";
-import { useTranslation } from "react-i18next";
-const { TAURI } = await import(/* webpackChunkName: "taurishim" */ "taurishim");
+const { TAURI } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 interface AppVersion {
     readonly gitVersion: string,
+    readonly upstreamVersion: string,
+    readonly upstreamCommit: string,
     readonly backendVersion: string,
     readonly buildDate: number,
 }
@@ -38,34 +40,31 @@ interface AppVersion {
 export const appVersion: AppVersion = appVersionJson;
 
 export function VersionModal({ opened, close }: ModalState) {
-    const [frontend, setFrontend] = useState<string>();
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const [frontend, setFrontend] = useState<ReturnType<typeof UAParser>>();
 
     useEffect(() => {
         if (opened && frontend === undefined) {
-            const { browser, engine, os } = UAParser();
-            let frontend = `${browser.name ?? "unknown"} ${browser.version ?? ""} `;
-            frontend += `(${engine.name ?? "unknown"} ${engine.version ?? ""}) `;
-            frontend += `on ${os.name ?? "unknown"} ${os.version ?? ""}`;
-            setFrontend(frontend);
+            setFrontend(UAParser());
         }
     }, [opened, frontend]);
 
     return (
-        <HkModal opened={opened} onClose={close} size="lg" centered p="lg">
-            <Title order={2} mb="lg">
-                TrguiNG
-            </Title>
+        <HkModal
+            opened={opened}
+            onClose={close}
+            size="lg"
+            centered
+            p="lg"
+            styles={{ header: { padding: "1em", alignItems: "start" } }}
+            title={<Text size="2em" fw="bold">TrguiNG EE</Text>}
+        >
             <Text>
-                {t("version.remoteInterfaceFor")}&nbsp;
-                <Anchor
-                    href="https://transmissionbt.com/"
-                    target="_blank"
-                    rel="noreferrer"
-                >
-                    Transmission
-                </Anchor>
-        &nbsp;{t("version.torrentDaemon")}
+                {t("version.remoteInterfaceFor")}
+                {" "}
+                <Anchor href="https://transmissionbt.com/" target="_blank" rel="noreferrer">Transmission</Anchor>
+                {" "}
+                {t("version.torrentDaemon")}
             </Text>
             <Divider px="sm" my="xl" />
             <Flex gap="md" align="center">
@@ -73,59 +72,41 @@ export function VersionModal({ opened, close }: ModalState) {
                 <Grid>
                     <Grid.Col span={4}>{t("version.version")}</Grid.Col>
                     <Grid.Col span={8}>{appVersion.gitVersion}</Grid.Col>
-                    <Grid.Col span={4}>{t("version.frontend")}</Grid.Col>
-                    <Grid.Col span={8}>{frontend}</Grid.Col>
-                    <Grid.Col span={4}>{t("version.buildDate")}</Grid.Col>
+                    <Grid.Col span={4}>{t("version.upstream")}</Grid.Col>
                     <Grid.Col span={8}>
-                        {new Date(appVersion.buildDate).toLocaleString()}
+                        <Anchor
+                            href={`https://github.com/openscopeproject/TrguiNG/commit/${appVersion.upstreamCommit}`}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            {`${appVersion.upstreamVersion} · ${appVersion.upstreamCommit.slice(0, 7)}`}
+                        </Anchor>
                     </Grid.Col>
+                    <Grid.Col span={4}>{t("version.frontend")}</Grid.Col>
+                    <Grid.Col span={8}>
+                        {frontend === undefined
+                            ? ""
+                            : t("version.frontendDescription", {
+                                browser: `${frontend.browser.name ?? t("version.unknown")} ${frontend.browser.version ?? ""}`.trim(),
+                                engine: `${frontend.engine.name ?? t("version.unknown")} ${frontend.engine.version ?? ""}`.trim(),
+                                os: `${frontend.os.name ?? t("version.unknown")} ${frontend.os.version ?? ""}`.trim(),
+                            })}
+                    </Grid.Col>
+                    <Grid.Col span={4}>{t("version.buildDate")}</Grid.Col>
+                    <Grid.Col span={8}>{new Date(appVersion.buildDate).toLocaleString(i18n.resolvedLanguage)}</Grid.Col>
                     <Grid.Col span={4}>{t("version.sourceCode")}</Grid.Col>
                     <Grid.Col span={8}>
-                        <Flex direction="column" gap="xs">
-                            <Flex align="center">
-                                <Box component="span" mr="sm">
-                                    <Github />
-                                </Box>
-                                <Anchor
-                                    href="https://github.com/openscopeproject/trguing/"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {t("version.original")}
-                                </Anchor>
-                            </Flex>
-                            <Flex align="center">
-                                <Box component="span" mr="sm">
-                                    <Github />
-                                </Box>
-                                <Anchor
-                                    href="https://github.com/ManuZhu0728/TrguiNG"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    {t("version.localization")}
-                                </Anchor>
-                            </Flex>
-                        </Flex>
+                        <Box component="span" mr="sm"><Github /></Box>
+                        <Anchor href="https://github.com/ManuZhu0728/TrguiNG/" target="_blank" rel="noreferrer">TrguiNG EE</Anchor>
                     </Grid.Col>
-                    <Grid.Col mt="xl">
-                        {TAURI && (
-                            <Anchor href="https://db-ip.com" target="_blank" rel="noreferrer">
-                                {t("version.ipGeolocation")}
-                            </Anchor>
-                        )}
-                    </Grid.Col>
+                    <Grid.Col mt="xl">{TAURI && <Anchor href="https://db-ip.com" target="_blank" rel="noreferrer">{t("version.ipGeolocation")}</Anchor>}</Grid.Col>
                 </Grid>
             </Flex>
             <Divider px="sm" my="xl" />
-            <Text align="center">{t("version.poweredBy")}</Text>
+            <Text ta="center">{t("version.poweredBy")}</Text>
             <Flex justify="center">
-                <Anchor href="https://react.dev/" target="_blank" rel="noreferrer">
-                    <ReactLogo />
-                </Anchor>
-                <Anchor href="https://tauri.app/" target="_blank" rel="noreferrer">
-                    <TauriLogo />
-                </Anchor>
+                <Anchor href="https://react.dev/" target="_blank" rel="noreferrer"><ReactLogo /></Anchor>
+                <Anchor href="https://tauri.app/" target="_blank" rel="noreferrer"><TauriLogo /></Anchor>
             </Flex>
         </HkModal>
     );

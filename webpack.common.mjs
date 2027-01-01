@@ -16,9 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { execaSync } from "execa";
 import path from "path";
 import { readFile, writeFile, mkdir } from "fs/promises";
+import CssMinimizerPlugin from "css-minimizer-webpack-plugin";
 import HtmlWebpackPlugin from "html-webpack-plugin";
 import MiniCssExtractPlugin from "mini-css-extract-plugin";
 import CopyPlugin from "copy-webpack-plugin";
@@ -30,12 +30,15 @@ export const __dirname = url.fileURLToPath(new URL(".", import.meta.url));
 const tsConfig = JSON.parse(await readFile("./tsconfig.json"));
 const tauriConf = JSON.parse(await readFile("./src-tauri/tauri.conf.json"));
 
-const gitVersion = process.env.TRGUING_VERSION ?? execaSync("git", ["describe", "--tags", "--dirty", "--always"]).stdout;
-const versionInfo = `{
-    "gitVersion": "${gitVersion}",
-    "backendVersion": "${tauriConf.version}",
-    "buildDate": ${Date.now()}
-}`;
+const { upstreamVersion, upstreamCommit, revision, channel } = JSON.parse(await readFile("./ee-version.json"));
+const suffix = channel === "stable" ? "" : `-${channel}`;
+const versionInfo = JSON.stringify({
+    gitVersion: process.env.TRGUING_VERSION ?? `${upstreamVersion}-r${revision}${suffix}`,
+    upstreamVersion,
+    upstreamCommit,
+    backendVersion: tauriConf.version,
+    buildDate: Date.now(),
+}, null, 4);
 console.log(versionInfo);
 
 await mkdir(path.join(__dirname, "src/build/"), { recursive: true });
@@ -91,7 +94,20 @@ export default (mode) => ({
         rules: [
             {
                 test: /\.css$/i,
-                use: [MiniCssExtractPlugin.loader, "css-loader"],
+                use: [
+                    MiniCssExtractPlugin.loader,
+                    {
+                        loader: "css-loader",
+                        options: {
+                            modules: {
+                                auto: true, // Enable CSS modules for .module.css files
+                                namedExport: false, // Use default export instead of named exports
+                                exportLocalsConvention: "camelCase",
+                            },
+                        },
+                    },
+                    "postcss-loader",
+                ],
             },
             {
                 test: /\.tsx?$/,
@@ -177,5 +193,9 @@ export default (mode) => ({
         },
         runtimeChunk: "single",
         moduleIds: "deterministic",
+        minimizer: [
+            "...", // Keeps existing minimizers
+            mode === "production" ? new CssMinimizerPlugin() : null,
+        ],
     },
 });

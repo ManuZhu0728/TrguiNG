@@ -214,15 +214,23 @@ async fn proxy_fetch(
     let sound = req_headers.get("X-TrguiNG-Sound").is_some();
 
     if let Some(query) = req.uri().query() {
-        if let Some(url) = query
+        let params: Vec<(&str, &str)> = query
             .split('&')
-            .map(|p| {
-                let parts: Vec<&str> = p.split('=').collect();
-                (parts[0], parts[1])
+            .filter_map(|p| {
+                let mut parts = p.splitn(2, '=');
+                match (parts.next(), parts.next()) {
+                    (Some(k), Some(v)) => Some((k, v)),
+                    _ => None,
+                }
             })
-            .find_map(|p| if p.0 == "url" { Some(p.1) } else { None })
+            .collect();
+
+        let insecure = params.iter().any(|p| p.0 == "insecure" && p.1 == "true");
+
+        if let Some(url) = params.iter().find_map(|p| if p.0 == "url" { Some(p.1) } else { None })
         {
-            let client = app.state::<reqwest::Client>();
+            let clients = app.state::<crate::HttpClients>();
+            let client = if insecure { &clients.insecure } else { &clients.default };
 
             let url = urlencoding::decode(url).ok().unwrap().into_owned();
             let headers = req.headers().clone();
@@ -243,7 +251,7 @@ async fn proxy_fetch(
 
             let req_body = req.collect().await?.to_bytes();
 
-            match req_builder.body(reqwest::Body::from(req_body)).send().await {
+            match req_builder.body(reqwest::Body::from(req_body.clone())).send().await {
                 Ok(response) => {
                     let is_ok = response.status().is_success();
                     let hyper_response = convert_response(&response);
@@ -255,7 +263,7 @@ async fn proxy_fetch(
                     let response_bytes = response_bytes.unwrap();
 
                     if is_ok && process {
-                        let _ = process_response(app, &response_bytes, url.as_str(), toast, sound)
+                        let _ = process_response(app, &response_bytes, req_body.as_ref(), url.as_str(), toast, sound)
                             .await;
                     }
                     let mut hyper_response =
@@ -293,7 +301,7 @@ fn convert_response(response: &reqwest::Response) -> tauri::http::response::Buil
         .version(response.version());
     if let Some(headers) = hyper_response.headers_mut() {
         response.headers().iter().for_each(|(name, value)| {
-            headers.insert(
+            headers.append(
                 HeaderName::from_bytes(name.as_str().as_bytes()).unwrap(),
                 HeaderValue::from_str(
                     value
@@ -304,6 +312,7 @@ fn convert_response(response: &reqwest::Response) -> tauri::http::response::Buil
             );
         });
     }
+
     hyper_response
 }
 
@@ -374,6 +383,7 @@ pub struct Ipc {
     stop_signal: Option<oneshot::Sender<()>>,
     args_sem: Arc<Semaphore>,
     args_lock: Option<OwnedSemaphorePermit>,
+    pending: Vec<String>,
 }
 
 impl Ipc {
@@ -384,7 +394,17 @@ impl Ipc {
             stop_signal: Default::default(),
             args_sem: Semaphore::new(1).into(),
             args_lock: None,
+            pending: Vec::new(),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn push_pending(&mut self, uris: Vec<String>) {
+        self.pending.extend(uris);
+    }
+
+    pub fn take_pending(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pending)
     }
 
     pub async fn init(&mut self) {

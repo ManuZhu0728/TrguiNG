@@ -16,58 +16,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import React, {
-    memo,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
+import React, { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Torrent, TrackerStats } from "../rpc/torrent";
-import {
-    bytesToHumanReadableStr,
-    ensurePathDelimiter,
-    fileSystemSafeName,
-    secondsToHumanReadableStr,
-    timestampToDateString,
-    torrentProgressbarStyle,
-} from "../trutil";
+import { useServerTorrentData } from "../rpc/torrent";
+import { bytesToHumanReadableStr, ensurePathDelimiter, fileSystemSafeName, secondsToHumanReadableStr, timestampToDateString, torrentProgressbarStyle } from "../trutil";
 import { FileTreeTable, useUnwantedFiles } from "./tables/filetreetable";
 import { PiecesCanvas } from "./piecescanvas";
 import { ProgressBar } from "./progressbar";
-import {
-    DateField,
-    LabelsField,
-    StatusField,
-    TrackerField,
-} from "./tables/torrenttable";
+import { DateField, LabelsField, StatusField, TrackerField } from "./tables/torrenttable";
 import { TrackersTable } from "./tables/trackertable";
 import { PeersTable } from "./tables/peerstable";
 import { Status, type SessionStatEntry } from "rpc/transmission";
-import type { MantineTheme } from "@mantine/core";
-import {
-    Anchor,
-    Box,
-    Flex,
-    Container,
-    Group,
-    Table,
-    Tabs,
-    TextInput,
-    LoadingOverlay,
-    Grid,
-    useMantineTheme,
-} from "@mantine/core";
+import { Anchor, Box, Flex, Container, Group, Table, Tabs, TextInput, LoadingOverlay, Grid } from "@mantine/core";
 import * as Icon from "react-bootstrap-icons";
+import classes from "./details.module.css";
 import { CachedFileTree } from "cachedfiletree";
-import {
-    useFileTree,
-    useMutateTorrent,
-    useSessionStats,
-    useTorrentDetails,
-} from "queries";
-import { ConfigContext, type DetailsSectionsName } from "config";
+import { refreshFileTree, useFileTree, useMutateTorrent, useSessionStats, useTorrentDetails } from "queries";
+import { ConfigContext } from "config";
 import { useResizeObserver } from "@mantine/hooks";
 import { MemoSectionsContextMenu, getSectionsMap } from "./sectionscontextmenu";
 import { useContextMenu } from "./contextmenu";
@@ -85,10 +50,7 @@ function DownloadBar(props: { torrent: Torrent }) {
     if (props.torrent.status === Status.verifying) {
         prefix = t("details.downloadBar.verified");
         percent = props.torrent.recheckProgress;
-    } else if (
-        props.torrent.status === Status.downloading &&
-    props.torrent.pieceCount === 0
-    ) {
+    } else if (props.torrent.status === Status.downloading && props.torrent.pieceCount === 0) {
         prefix = t("details.downloadBar.downloadingMetadata");
         percent = props.torrent.metadataPercentComplete;
     } else if (props.torrent.status === Status.stopped) {
@@ -99,7 +61,7 @@ function DownloadBar(props: { torrent: Torrent }) {
 
     const config = useContext(ConfigContext);
     const now = Math.floor(percent * 1000);
-    const nowStr = `${prefix}: ${now / 10}%`;
+    const nowStr = t("details.downloadBar.label", { prefix, percent: now / 10 });
     const progressbarStyle = torrentProgressbarStyle(props.torrent, config);
 
     return (
@@ -120,23 +82,10 @@ interface DetailItemProps extends React.PropsWithChildren {
 }
 
 function DetailItem({ name, children }: DetailItemProps) {
-    const theme = useMantineTheme();
-
     return (
-        <Grid.Col
-            span={1}
-            sx={{
-                borderBottom: "1px solid",
-                borderColor:
-          theme.colorScheme === "dark"
-              ? theme.colors.dark[5]
-              : theme.colors.gray[3],
-                padding: "1px 0.4em 0 0.4em",
-                lineHeight: 1.4,
-            }}
-        >
+        <Grid.Col span={1} className={classes.detailItemCol}>
             <Flex>
-                <Box sx={{ flex: "0 0 10em" }}>{name}</Box>
+                <Box className={classes.detailItemLabel}>{name}</Box>
                 {children}
             </Flex>
         </Grid.Col>
@@ -145,15 +94,8 @@ function DetailItem({ name, children }: DetailItemProps) {
 
 function Wasted(props: { torrent: Torrent }) {
     const { t } = useTranslation();
-    const hashfails =
-    props.torrent.pieceSize > 0
-        ? props.torrent.corruptEver / props.torrent.pieceSize
-        : 0;
-    return (
-        <>{`${bytesToHumanReadableStr(props.torrent.corruptEver)} (${hashfails} ${t(
-            "details.wasted.hashfails",
-        )})`}</>
-    );
+    const hashfails = props.torrent.pieceSize > 0 ? props.torrent.corruptEver / props.torrent.pieceSize : 0;
+    return <>{t("details.transfer.wastedValue", { size: bytesToHumanReadableStr(props.torrent.corruptEver), count: hashfails })}</>;
 }
 
 function DownloadSpeed(props: { torrent: Torrent }) {
@@ -161,28 +103,16 @@ function DownloadSpeed(props: { torrent: Torrent }) {
     const secondsDownloading = props.torrent.secondsDownloading;
     const speed = `${bytesToHumanReadableStr(props.torrent.rateDownload)}/s`;
     if (secondsDownloading > 0) {
-        return (
-            <>{`${speed} (${t(
-                "details.downloadSpeed.average",
-            )}: ${bytesToHumanReadableStr(
-                props.torrent.downloadedEver / secondsDownloading,
-            )}/s)`}</>
-        );
+        return <>{t("details.transfer.downloadSpeedAverage", { speed, average: `${bytesToHumanReadableStr(props.torrent.downloadedEver / secondsDownloading)}/s` })}</>;
     } else {
         return <>{speed}</>;
     }
 }
 
 function SpeedLimit(props: { torrent: Torrent, field: "download" | "upload" }) {
-    const limited =
-    props.field === "download"
-        ? props.torrent.downloadLimited
-        : props.torrent.uploadLimited;
+    const limited = props.field === "download" ? props.torrent.downloadLimited : props.torrent.uploadLimited;
     if (limited !== true) return <>-</>;
-    const limit =
-    props.field === "download"
-        ? props.torrent.downloadLimit
-        : props.torrent.uploadLimit;
+    const limit = props.field === "download" ? props.torrent.downloadLimit : props.torrent.uploadLimit;
     if (limit < 0) return <>∞</>;
     return <>{`${bytesToHumanReadableStr(limit * 1024)}/s`}</>;
 }
@@ -194,11 +124,7 @@ function Seeds(props: { torrent: Torrent }) {
     if (totalSeeds < 0) {
         return <>{sending}</>;
     } else {
-        return (
-            <>{`${sending} ${t("details.seeds.of")} ${totalSeeds} ${t(
-                "details.seeds.connected",
-            )}`}</>
-        );
+        return <>{t("details.transfer.seedsOf", { count: sending, total: totalSeeds })}</>;
     }
 }
 
@@ -209,11 +135,7 @@ function Peers(props: { torrent: Torrent }) {
     if (totalPeers < 0) {
         return <>{getting}</>;
     } else {
-        return (
-            <>{`${getting} ${t("details.peers.of")} ${totalPeers} ${t(
-                "details.peers.connected",
-            )}`}</>
-        );
+        return <>{t("details.transfer.peersOf", { count: getting, total: totalPeers })}</>;
     }
 }
 
@@ -222,21 +144,13 @@ function TrackerUpdate(props: { torrent: Torrent }) {
     if (props.torrent.trackerStats.length === 0) return <></>;
     const tracker = props.torrent.trackerStats[0] as TrackerStats;
     const state = tracker.announceState;
-    return (
-        <>
-            {state === 2 || state === 3
-                ? "-"
-                : timestampToDateString(tracker.nextAnnounceTime, config)}
-        </>
-    );
+    return <>{(state === 2 || state === 3) ? "-" : timestampToDateString(tracker.nextAnnounceTime, config)}</>;
 }
 
 function TransferTable(props: { torrent: Torrent }) {
     const { t } = useTranslation();
     const seedingTime = secondsToHumanReadableStr(props.torrent.secondsSeeding);
-    const shareRatio = `${(props.torrent.uploadRatio as number).toFixed(5)} ${
-        seedingTime !== "" ? `(${seedingTime})` : ""
-    }`;
+    const shareRatio = `${(props.torrent.uploadRatio as number).toFixed(5)} ${seedingTime !== "" ? `(${seedingTime})` : ""}`;
 
     const [ref, rect] = useResizeObserver();
 
@@ -245,67 +159,27 @@ function TransferTable(props: { torrent: Torrent }) {
             <Grid
                 ref={ref}
                 my="sm"
-                sx={{ maxWidth: "100em" }}
+                className={classes.grid}
                 columns={rect.width > 850 ? 3 : 1}
             >
-                <DetailItem name={t("details.transfer.status")}>
-                    <StatusField {...props} fieldName="status" />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.error")}>
-                    {props.torrent.cachedError}
-                </DetailItem>
-                <DetailItem
-                    name={t("details.transfer.remaining")}
-                >{`${secondsToHumanReadableStr(
-                        props.torrent.eta,
-                    )} (${bytesToHumanReadableStr(
-                        props.torrent.leftUntilDone,
-                    )})`}</DetailItem>
-                <DetailItem name={t("details.transfer.downloaded")}>
-                    {bytesToHumanReadableStr(props.torrent.downloadedEver)}
-                </DetailItem>
-                <DetailItem name={t("details.transfer.uploaded")}>
-                    {bytesToHumanReadableStr(props.torrent.uploadedEver)}
-                </DetailItem>
-                <DetailItem name={t("details.transfer.wasted")}>
-                    <Wasted {...props} />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.downloadSpeed")}>
-                    <DownloadSpeed {...props} />
-                </DetailItem>
-                <DetailItem
-                    name={t("details.transfer.uploadSpeed")}
-                >{`${bytesToHumanReadableStr(props.torrent.rateUpload)}/s`}</DetailItem>
-                <DetailItem name={t("details.transfer.shareRatio")}>
-                    {shareRatio}
-                </DetailItem>
-                <DetailItem name={t("details.transfer.downloadLimit")}>
-                    <SpeedLimit {...props} field="download" />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.uploadLimit")}>
-                    <SpeedLimit {...props} field="upload" />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.bandwidthGroup")}>
-                    {props.torrent.group}
-                </DetailItem>
-                <DetailItem name={t("details.transfer.seeds")}>
-                    <Seeds {...props} />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.peers")}>
-                    <Peers {...props} />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.maxPeers")}>
-                    {props.torrent.maxConnectedPeers}
-                </DetailItem>
-                <DetailItem name={t("details.transfer.tracker")}>
-                    <TrackerField {...props} fieldName="trackerStats" />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.trackerUpdateOn")}>
-                    <TrackerUpdate {...props} />
-                </DetailItem>
-                <DetailItem name={t("details.transfer.lastActive")}>
-                    <DateField {...props} fieldName="activityDate" />
-                </DetailItem>
+                <DetailItem name={t("details.transfer.status")}><StatusField {...props} fieldName="status" /></DetailItem>
+                <DetailItem name={t("details.transfer.error")}>{props.torrent.cachedError}</DetailItem>
+                <DetailItem name={t("details.transfer.remaining")}>{`${secondsToHumanReadableStr(props.torrent.eta)} (${bytesToHumanReadableStr(props.torrent.leftUntilDone)})`}</DetailItem>
+                <DetailItem name={t("details.transfer.downloaded")}>{bytesToHumanReadableStr(props.torrent.downloadedEver)}</DetailItem>
+                <DetailItem name={t("details.transfer.uploaded")}>{bytesToHumanReadableStr(props.torrent.uploadedEver)}</DetailItem>
+                <DetailItem name={t("details.transfer.wasted")}><Wasted {...props} /></DetailItem>
+                <DetailItem name={t("details.transfer.downloadSpeed")}><DownloadSpeed {...props} /></DetailItem>
+                <DetailItem name={t("details.transfer.uploadSpeed")}>{`${bytesToHumanReadableStr(props.torrent.rateUpload)}/s`}</DetailItem>
+                <DetailItem name={t("details.transfer.shareRatio")}>{shareRatio}</DetailItem>
+                <DetailItem name={t("details.transfer.downloadLimit")}><SpeedLimit {...props} field="download" /></DetailItem>
+                <DetailItem name={t("details.transfer.uploadLimit")}><SpeedLimit {...props} field="upload" /></DetailItem>
+                <DetailItem name={t("details.transfer.bandwidthGroup")}>{props.torrent.group}</DetailItem>
+                <DetailItem name={t("details.transfer.seeds")}><Seeds {...props} /></DetailItem>
+                <DetailItem name={t("details.transfer.peers")}><Peers {...props} /></DetailItem>
+                <DetailItem name={t("details.transfer.maxPeers")}>{props.torrent.maxConnectedPeers}</DetailItem>
+                <DetailItem name={t("details.transfer.tracker")}><TrackerField {...props} fieldName="trackerStats" /></DetailItem>
+                <DetailItem name={t("details.transfer.trackerUpdateOn")}><TrackerUpdate {...props} /></DetailItem>
+                <DetailItem name={t("details.transfer.lastActive")}><DateField {...props} fieldName="activityDate" /></DetailItem>
             </Grid>
         </Container>
     );
@@ -315,10 +189,8 @@ function TotalSize(props: { torrent: Torrent }) {
     const { t } = useTranslation();
     if (props.torrent.totalSize <= 0) return <>?</>;
     const size = bytesToHumanReadableStr(props.torrent.totalSize);
-    const done = bytesToHumanReadableStr(
-        props.torrent.sizeWhenDone - props.torrent.leftUntilDone,
-    );
-    return <>{`${size} (${done} ${t("details.totalSize.done")})`}</>;
+    const done = bytesToHumanReadableStr(props.torrent.sizeWhenDone - props.torrent.leftUntilDone);
+    return <>{t("details.torrent.totalSizeValue", { size, done })}</>;
 }
 
 function Pieces(props: { torrent: Torrent }) {
@@ -329,16 +201,10 @@ function Pieces(props: { torrent: Torrent }) {
     if (props.torrent.totalSize === props.torrent.haveValid) {
         have = props.torrent.pieceCount;
     } else {
-        have =
-      props.torrent.haveValid /
-      (props.torrent.pieceSize > 0 ? props.torrent.pieceSize : 1);
+        have = props.torrent.haveValid / (props.torrent.pieceSize > 0 ? props.torrent.pieceSize : 1);
     }
 
-    return (
-        <>{`${props.torrent.pieceCount as number} x ${pieceSize} (${t(
-            "details.pieces.have",
-        )} ${Math.round(have)})`}</>
-    );
+    return <>{t("details.torrent.piecesValue", { count: props.torrent.pieceCount as number, size: pieceSize, have: Math.round(have) })}</>;
 }
 
 const httpRe = /https?:\/\//;
@@ -347,44 +213,32 @@ const urlRe = /(https?:\/\/[^\s]+)/;
 function Urlize(props: { text: string }) {
     if (!httpRe.test(props.text)) return <>{props.text}</>;
     const matches = props.text.split(urlRe).filter((match) => match.length > 0);
-    return (
-        <>
-            {matches.map((match, index) => {
-                if (!httpRe.test(match)) return <span key={index}>{match}</span>;
-                return (
-                    <Anchor key={index} href={match} target="_blank" rel="noreferrer">
-                        {match}
-                    </Anchor>
-                );
-            })}
-        </>
-    );
+    return <>
+        {matches.map((match, index) => {
+            if (!httpRe.test(match)) return <span key={index}>{match}</span>;
+            return <Anchor
+                key={index}
+                href={match}
+                target="_blank"
+                rel="noreferrer"
+            >
+                {match}
+            </Anchor>;
+        })}
+    </>;
 }
 
-const readonlyInputStyles = (theme: MantineTheme) => ({
-    root: {
-        backgroundColor:
-      theme.colorScheme === "dark"
-          ? theme.colors.dark[4]
-          : theme.colors.gray[2],
-        height: "1.25rem",
-        flexGrow: 1,
-    },
-    input: {
-        minHeight: "1.25rem",
-        height: "1.25rem",
-        lineHeight: "1rem",
-        cursor: "text",
-    },
-});
+const readonlyInputStyles = {
+    root: classes.readonlyInputRoot,
+    input: classes.readonlyInputInput,
+};
 
 function TorrentDetails(props: { torrent: Torrent }) {
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
+    const { showRelations } = useServerTorrentData();
 
-    const fullPath =
-    ensurePathDelimiter(props.torrent.downloadDir) +
-    fileSystemSafeName(props.torrent.name);
+    const fullPath = ensurePathDelimiter(props.torrent.downloadDir) + fileSystemSafeName(props.torrent.name);
 
     const [ref, rect] = useResizeObserver();
 
@@ -393,12 +247,12 @@ function TorrentDetails(props: { torrent: Torrent }) {
             <Grid
                 ref={ref}
                 my="sm"
-                sx={{ maxWidth: "100em" }}
+                className={classes.grid}
                 columns={rect.width > 850 ? 2 : 1}
             >
                 <DetailItem name={t("details.torrent.fullPath")}>
                     <TextInput
-                        styles={readonlyInputStyles}
+                        classNames={readonlyInputStyles}
                         variant="unstyled"
                         readOnly
                         value={fullPath}
@@ -412,48 +266,38 @@ function TorrentDetails(props: { torrent: Torrent }) {
                                 : ""}
                         </span>
                         <span>
-                            {props.torrent.creator === undefined ||
-              props.torrent.creator === ""
+                            {(props.torrent.creator === undefined || props.torrent.creator === "")
                                 ? ""
-                                : ` ${t("details.torrent.by")} ${
-                                    props.torrent.creator as string
-                                }`}
+                                : t("details.torrent.createdBy", { creator: props.torrent.creator as string })}
                         </span>
                     </div>
                 </DetailItem>
-                <DetailItem name={t("details.torrent.totalSize")}>
-                    <TotalSize {...props} />
-                </DetailItem>
-                <DetailItem name={t("details.torrent.pieces")}>
-                    <Pieces {...props} />
-                </DetailItem>
+                <DetailItem name={t("details.torrent.totalSize")}><TotalSize {...props} /></DetailItem>
+                <DetailItem name={t("details.torrent.pieces")}><Pieces {...props} /></DetailItem>
                 <DetailItem name={t("details.torrent.hash")}>
                     <TextInput
-                        styles={readonlyInputStyles}
+                        classNames={readonlyInputStyles}
                         variant="unstyled"
                         readOnly
                         value={props.torrent.hashString}
                     />
                 </DetailItem>
-                <DetailItem name={t("details.torrent.comment")}>
-                    <Urlize text={props.torrent.comment} />
-                </DetailItem>
-                <DetailItem name={t("details.torrent.addedOn")}>
-                    <DateField {...props} fieldName="addedDate" />
-                </DetailItem>
-                <DetailItem name={t("details.torrent.completedOn")}>
-                    <DateField {...props} fieldName="doneDate" />
-                </DetailItem>
+                <DetailItem name={t("details.torrent.comment")}><Urlize text={props.torrent.comment} /></DetailItem>
+                <DetailItem name={t("details.torrent.addedOn")}><DateField {...props} fieldName="addedDate" /></DetailItem>
+                <DetailItem name={t("details.torrent.completedOn")}><DateField {...props} fieldName="doneDate" /></DetailItem>
                 <DetailItem name={t("details.torrent.magnetLink")}>
                     <TextInput
-                        styles={readonlyInputStyles}
+                        classNames={readonlyInputStyles}
                         variant="unstyled"
                         readOnly
                         value={props.torrent.magnetLink}
                     />
                 </DetailItem>
-                <DetailItem name={t("details.torrent.labels")}>
-                    <LabelsField {...props} fieldName="labels" />
+                <DetailItem name={t("details.torrent.labels")}><LabelsField {...props} fieldName="labels" /></DetailItem>
+                <DetailItem name={t("filters.sections.CrossSeed")}>
+                    <Anchor component="button" size="inherit" onClick={() => { showRelations(props.torrent.id); }}>
+                        {t("relations.view")}
+                    </Anchor>
                 </DetailItem>
             </Grid>
         </Container>
@@ -463,17 +307,7 @@ function TorrentDetails(props: { torrent: Torrent }) {
 function TableNameRow(props: { children: React.ReactNode }) {
     return (
         <Group grow>
-            <Box
-                px="md"
-                sx={(theme) => ({
-                    backgroundColor:
-            theme.colorScheme === "dark"
-                ? theme.colors.dark[4]
-                : theme.colors.gray[3],
-                    fontSize: "1.25rem",
-                    fontWeight: "bolder",
-                })}
-            >
+            <Box px="md" className={classes.tableNameRowBox}>
                 {props.children}
             </Box>
         </Group>
@@ -490,9 +324,9 @@ function GeneralPane(props: { torrent: Torrent }) {
             <div style={{ flexGrow: 1 }}>
                 <div className="scrollable">
                     <Container fluid>
-                        <TableNameRow>{t("details.section.transfer")}</TableNameRow>
+                        <TableNameRow>{t("details.sections.transfer")}</TableNameRow>
                         <TransferTable {...props} />
-                        <TableNameRow>{t("details.section.torrent")}</TableNameRow>
+                        <TableNameRow>{t("details.sections.torrent")}</TableNameRow>
                         <TorrentDetails {...props} />
                     </Container>
                 </div>
@@ -504,8 +338,7 @@ function GeneralPane(props: { torrent: Torrent }) {
 function FileTreePane(props: { torrent: Torrent }) {
     const fileTree = useMemo(
         () => new CachedFileTree(props.torrent.hashString, props.torrent.id),
-        [props.torrent.hashString, props.torrent.id],
-    );
+        [props.torrent.hashString, props.torrent.id]);
 
     const { data, refetch } = useFileTree("filetree", fileTree);
 
@@ -521,70 +354,72 @@ function FileTreePane(props: { torrent: Torrent }) {
     const { mutate } = useMutateTorrent();
 
     const onCheckboxChange = useUnwantedFiles(fileTree, true);
-    const updateUnwanted = useCallback(
-        (entryPath: string, state: boolean) => {
-            onCheckboxChange(entryPath, state);
-            mutate({
+    const updateUnwanted = useCallback((entryPath: string, state: boolean) => {
+        onCheckboxChange(entryPath, state);
+        mutate(
+            {
                 torrentIds: [props.torrent.id],
-                fields: {
-                    [state ? "files-wanted" : "files-unwanted"]:
-            fileTree.getChildFilesIndexes(entryPath),
+                fields: { [state ? "files-wanted" : "files-unwanted"]: fileTree.getChildFilesIndexes(entryPath) },
+            },
+            {
+                // stop the spinner as soon as the request succeeds; the optimistically
+                // set want is kept until the daemon reports it
+                onSuccess: () => {
+                    fileTree.clearWantedUpdating(entryPath);
+                    refreshFileTree("filetree");
                 },
-            });
-        },
-        [fileTree, mutate, onCheckboxChange, props.torrent.id],
-    );
+                // the optimistic want sticks, so restore the previous state on failure
+                onError: () => {
+                    fileTree.setWanted(entryPath, !state, false);
+                    refreshFileTree("filetree");
+                },
+            },
+        );
+    }, [fileTree, mutate, onCheckboxChange, props.torrent.id]);
 
-    return (
-        <FileTreeTable
-            fileTree={fileTree}
-            data={data}
-            downloadDir={props.torrent.downloadDir}
-            onCheckboxChange={updateUnwanted}
-        />
-    );
+    return <FileTreeTable
+        fileTree={fileTree}
+        data={data}
+        downloadDir={props.torrent.downloadDir}
+        onCheckboxChange={updateUnwanted}
+    />;
 }
 
 function Stats(props: { stats: SessionStatEntry }) {
     const { t } = useTranslation();
-    return (
-        <Table mb="sm" sx={{ maxWidth: "25em" }}>
-            <tbody>
-                <tr>
-                    <td style={{ width: "10em" }}>{t("details.stats.downloaded")}</td>
-                    <td>{bytesToHumanReadableStr(props.stats.downloadedBytes)}</td>
-                </tr>
-                <tr>
-                    <td>{t("details.stats.uploaded")}</td>
-                    <td>{bytesToHumanReadableStr(props.stats.uploadedBytes)}</td>
-                </tr>
-                <tr>
-                    <td>{t("details.stats.ratio")}</td>
-                    <td>
-                        {props.stats.downloadedBytes === 0
-                            ? "∞"
-                            : (
-                                props.stats.uploadedBytes / props.stats.downloadedBytes
-                            ).toFixed(2)}
-                    </td>
-                </tr>
-                <tr>
-                    <td>{t("details.stats.filesAdded")}</td>
-                    <td>{props.stats.filesAdded}</td>
-                </tr>
-                <tr>
-                    <td>{t("details.stats.active")}</td>
-                    <td>{secondsToHumanReadableStr(props.stats.secondsActive)}</td>
-                </tr>
-                {props.stats.sessionCount > 1 && (
-                    <tr>
-                        <td>{t("details.stats.sessionCount")}</td>
-                        <td>{props.stats.sessionCount}</td>
-                    </tr>
-                )}
-            </tbody>
-        </Table>
-    );
+    return <Table mb="sm" className={classes.statsTable}>
+        <tbody>
+            <tr>
+                <td style={{ width: "10em" }}>{t("details.stats.downloaded")}</td>
+                <td>{bytesToHumanReadableStr(props.stats.downloadedBytes)}</td>
+            </tr>
+            <tr>
+                <td>{t("details.stats.uploaded")}</td>
+                <td>{bytesToHumanReadableStr(props.stats.uploadedBytes)}</td>
+            </tr>
+            <tr>
+                <td>{t("details.stats.ratio")}</td>
+                <td>
+                    {props.stats.downloadedBytes === 0
+                        ? "∞"
+                        : (props.stats.uploadedBytes / props.stats.downloadedBytes).toFixed(2)}
+                </td>
+            </tr>
+            <tr>
+                <td>{t("details.stats.filesAdded")}</td>
+                <td>{props.stats.filesAdded}</td>
+            </tr>
+            <tr>
+                <td>{t("details.stats.active")}</td>
+                <td>{secondsToHumanReadableStr(props.stats.secondsActive)}</td>
+            </tr>
+            {props.stats.sessionCount > 1
+                && <tr>
+                    <td>{t("details.stats.sessionCount")}</td>
+                    <td>{props.stats.sessionCount}</td>
+                </tr>}
+        </tbody>
+    </Table>;
 }
 
 function ServerStats() {
@@ -595,49 +430,51 @@ function ServerStats() {
         <Flex direction="column" h="100%" w="100%">
             <div style={{ flexGrow: 1 }}>
                 <div className="scrollable">
-                    {sessionStats !== undefined ? (
-                        <Container fluid>
-                            <TableNameRow>{t("details.section.session")}</TableNameRow>
+                    {sessionStats !== undefined
+                        ? <Container fluid>
+                            <TableNameRow>{t("details.sections.session")}</TableNameRow>
                             <Stats stats={sessionStats["current-stats"]} />
-                            <TableNameRow>{t("details.section.cumulative")}</TableNameRow>
+                            <TableNameRow>{t("details.sections.cumulative")}</TableNameRow>
                             <Stats stats={sessionStats["cumulative-stats"]} />
                         </Container>
-                    ) : (
-                        <></>
-                    )}
+                        : <></>}
                 </div>
             </div>
         </Flex>
     );
 }
 
-const DetailsPanels = React.memo(function DetailsPanels({
-    torrent,
-}: {
-    torrent: Torrent | undefined,
-}) {
-    return (
-        <>
-            <Tabs.Panel value="General" h="100%">
-                {torrent !== undefined ? <GeneralPane torrent={torrent} /> : <></>}
-            </Tabs.Panel>
-            <Tabs.Panel value="Files" h="100%">
-                {torrent !== undefined ? <FileTreePane torrent={torrent} /> : <></>}
-            </Tabs.Panel>
-            <Tabs.Panel value="Pieces" h="100%">
-                {torrent !== undefined ? <PiecesCanvas torrent={torrent} /> : <></>}
-            </Tabs.Panel>
-            <Tabs.Panel value="Peers" h="100%">
-                {torrent !== undefined ? <PeersTable torrent={torrent} /> : <></>}
-            </Tabs.Panel>
-            <Tabs.Panel value="Trackers" h="100%">
-                {torrent !== undefined ? <TrackersTable torrent={torrent} /> : <></>}
-            </Tabs.Panel>
-            <Tabs.Panel value="Server statistics" h="100%">
-                <ServerStats />
-            </Tabs.Panel>
-        </>
-    );
+const DetailsPanels = React.memo(function DetailsPanels({ torrent }: { torrent: Torrent | undefined }) {
+    return (<>
+        <Tabs.Panel value="General" h="100%">
+            {torrent !== undefined
+                ? <GeneralPane torrent={torrent} />
+                : <></>}
+        </Tabs.Panel>
+        <Tabs.Panel value="Files" h="100%">
+            {torrent !== undefined
+                ? <FileTreePane torrent={torrent} />
+                : <></>}
+        </Tabs.Panel>
+        <Tabs.Panel value="Pieces" h="100%">
+            {torrent !== undefined
+                ? <PiecesCanvas torrent={torrent} />
+                : <></>}
+        </Tabs.Panel>
+        <Tabs.Panel value="Peers" h="100%">
+            {torrent !== undefined
+                ? <PeersTable torrent={torrent} />
+                : <></>}
+        </Tabs.Panel>
+        <Tabs.Panel value="Trackers" h="100%">
+            {torrent !== undefined
+                ? <TrackersTable torrent={torrent} />
+                : <></>}
+        </Tabs.Panel>
+        <Tabs.Panel value="Server statistics" h="100%">
+            <ServerStats />
+        </Tabs.Panel>
+    </>);
 });
 
 function Details(props: DetailsProps) {
@@ -647,10 +484,7 @@ function Details(props: DetailsProps) {
     const countryVisible = peersTableVisibility.country ?? true;
 
     const { data: fetchedTorrent, isLoading } = useTorrentDetails(
-        props.torrentId ?? -1,
-        props.torrentId !== undefined && props.updates,
-        countryVisible,
-    );
+        props.torrentId ?? -1, props.torrentId !== undefined && props.updates, countryVisible);
 
     const [torrent, setTorrent] = useState<Torrent>();
 
@@ -673,16 +507,6 @@ function Details(props: DetailsProps) {
 
     const [info, setInfo, handler] = useContextMenu();
 
-    const sectionTranslationMap: Record<DetailsSectionsName, string> = {
-        General: "details.tabs.general",
-        Files: "details.tabs.files",
-        Pieces: "details.tabs.pieces",
-        Peers: "details.tabs.peers",
-        Trackers: "details.tabs.trackers",
-        "<spacer>": "details.tabs.spacer",
-        "Server statistics": "details.tabs.serverStatistics",
-    };
-
     return (
         <Tabs
             variant="outline"
@@ -690,24 +514,11 @@ function Details(props: DetailsProps) {
             keepMounted={false}
             h="100%"
             w="100%"
-            styles={(theme) => ({
-                root: {
-                    display: "flex",
-                    flexDirection: "column",
-                },
-                tab: {
-                    borderColor:
-            theme.colorScheme === "dark"
-                ? theme.colors.dark[5]
-                : theme.colors.gray[2],
-                    "&[data-active]": {
-                        borderColor:
-              theme.colorScheme === "dark"
-                  ? theme.colors.dark[3]
-                  : theme.colors.gray[5],
-                    },
-                },
-            })}
+            classNames={{
+                root: classes.tabsRoot,
+                tab: classes.tabsTab,
+                list: classes.tabsList,
+            }}
         >
             <Tabs.List px="sm" pt="xs" onContextMenu={handler}>
                 <MemoSectionsContextMenu
@@ -715,99 +526,72 @@ function Details(props: DetailsProps) {
                     setSections={setTabs}
                     contextMenuInfo={info}
                     setContextMenuInfo={setInfo}
-                    translationMap={sectionTranslationMap}
-                    t={t}
+                    getLabel={(section) => t({
+                        General: "details.tabs.general",
+                        Files: "details.tabs.files",
+                        Pieces: "details.tabs.pieces",
+                        Peers: "details.tabs.peers",
+                        Trackers: "details.tabs.trackers",
+                        "<spacer>": "details.tabs.spacer",
+                        "Server statistics": "details.tabs.serverStatistics",
+                    }[section])}
                 />
-                {tabs[tabsMap.General].visible && (
-                    <Tabs.Tab
-                        value="General"
-                        disabled={torrent === undefined}
-                        style={{ order: tabsMap.General }}
-                    >
+                {tabs[tabsMap.General].visible
+                    && <Tabs.Tab value="General" disabled={torrent === undefined} style={{ order: tabsMap.General }}>
                         <Group>
                             <Icon.InfoCircle size="1.1rem" />
                             {t("details.tabs.general")}
                         </Group>
-                    </Tabs.Tab>
-                )}
-                {tabs[tabsMap.Files].visible && (
-                    <Tabs.Tab
-                        value="Files"
-                        disabled={torrent === undefined}
-                        style={{ order: tabsMap.Files }}
-                    >
+                    </Tabs.Tab>}
+                {tabs[tabsMap.Files].visible
+                    && <Tabs.Tab value="Files" disabled={torrent === undefined} style={{ order: tabsMap.Files }}>
                         <Group>
                             <Icon.Files size="1.1rem" />
-                            {`${t("details.tabs.files")}${
-                                torrent !== undefined
-                                    ? ` (${torrent.files.length as number})`
-                                    : ""
-                            }`}
+                            {torrent !== undefined
+                                ? t("details.tabs.filesCount", { count: torrent.files.length as number })
+                                : t("details.tabs.files")}
                         </Group>
-                    </Tabs.Tab>
-                )}
-                {tabs[tabsMap.Pieces].visible && (
-                    <Tabs.Tab
-                        value="Pieces"
-                        disabled={torrent === undefined}
-                        style={{ order: tabsMap.Pieces }}
-                    >
+                    </Tabs.Tab>}
+                {tabs[tabsMap.Pieces].visible
+                    && <Tabs.Tab value="Pieces" disabled={torrent === undefined} style={{ order: tabsMap.Pieces }}>
                         <Group>
                             <Icon.Grid3x2 size="1.1rem" />
-                            {`${t("details.tabs.pieces")}${
-                                torrent !== undefined
-                                    ? ` (${torrent.pieceCount as number})`
-                                    : ""
-                            }`}
+                            {torrent !== undefined
+                                ? t("details.tabs.piecesCount", { count: torrent.pieceCount as number })
+                                : t("details.tabs.pieces")}
                         </Group>
-                    </Tabs.Tab>
-                )}
-                {tabs[tabsMap.Peers].visible && (
-                    <Tabs.Tab
-                        value="Peers"
-                        disabled={torrent === undefined}
-                        style={{ order: tabsMap.Peers }}
-                    >
+                    </Tabs.Tab>}
+                {tabs[tabsMap.Peers].visible
+                    && <Tabs.Tab value="Peers" disabled={torrent === undefined} style={{ order: tabsMap.Peers }}>
                         <Group>
                             <Icon.People size="1.1rem" />
                             {t("details.tabs.peers")}
                         </Group>
-                    </Tabs.Tab>
-                )}
-                {tabs[tabsMap.Trackers].visible && (
-                    <Tabs.Tab
-                        value="Trackers"
-                        disabled={torrent === undefined}
-                        style={{ order: tabsMap.Trackers }}
-                    >
+                    </Tabs.Tab>}
+                {tabs[tabsMap.Trackers].visible
+                    && <Tabs.Tab value="Trackers" disabled={torrent === undefined} style={{ order: tabsMap.Trackers }}>
                         <Group>
                             <Icon.Wifi size="1.1rem" />
                             {t("details.tabs.trackers")}
                         </Group>
-                    </Tabs.Tab>
-                )}
-                {tabs[tabsMap["<spacer>"]].visible && (
-                    <Box style={{ flexGrow: 1, order: tabsMap["<spacer>"] }} />
-                )}
-                {tabs[tabsMap["Server statistics"]].visible && (
-                    <Tabs.Tab
-                        value="Server statistics"
-                        style={{ order: tabsMap["Server statistics"] }}
-                    >
+                    </Tabs.Tab>}
+                {tabs[tabsMap["<spacer>"]].visible
+                    && <Box style={{ flexGrow: 1, order: tabsMap["<spacer>"] }} />}
+                {tabs[tabsMap["Server statistics"]].visible
+                    && <Tabs.Tab value="Server statistics" style={{ order: tabsMap["Server statistics"] }}>
                         <Group>
                             <Icon.ArrowDownUp size="1.1rem" />
                             {t("details.tabs.serverStatistics")}
                         </Group>
-                    </Tabs.Tab>
-                )}
+                    </Tabs.Tab>}
             </Tabs.List>
             <div style={{ flexGrow: 1, position: "relative" }}>
                 <LoadingOverlay
                     visible={props.torrentId !== undefined && isLoading}
                     zIndex={400}
-                    transitionDuration={500}
+                    transitionProps={{ duration: 500 }}
                     loaderProps={{ size: "xl" }}
-                    overlayOpacity={0.35}
+                    overlayProps={{ opacity: 0.35 }}
                 />
                 <DetailsPanels torrent={torrent} />
             </div>

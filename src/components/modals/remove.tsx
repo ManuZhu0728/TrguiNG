@@ -16,51 +16,50 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useTranslation } from "react-i18next";
 import { Button, Checkbox, Divider, Group, Text } from "@mantine/core";
 import type { ModalState } from "./common";
 import { HkModal, TorrentsNames } from "./common";
-import React, { useCallback, useContext, useEffect, useState } from "react";
-import { useRemoveTorrents } from "queries";
+import React, { useContext, useEffect, useState } from "react";
+import { useRemoveTorrents, useTorrentRelations } from "queries";
+import { planRemoval } from "torrentRelations";
 import { notifications } from "@mantine/notifications";
 import { useServerSelectedTorrents } from "rpc/torrent";
 import { ConfigContext } from "config";
-import { useTranslation } from "react-i18next";
 
-export function RemoveModal(props: ModalState) {
+interface RemoveModalProps extends ModalState {
+    preselectDeleteData: boolean,
+}
+
+export function RemoveModal(props: RemoveModalProps) {
+    const { t } = useTranslation();
     const config = useContext(ConfigContext);
     const serverSelected = useServerSelectedTorrents();
-    const [deleteData, setDeleteData] = useState<boolean>(false);
-    const { t } = useTranslation();
+    const [mode, setMode] = useState<"keep" | "delete" | "unshared">("keep");
+    const guarded = mode === "unshared";
+    const relations = useTorrentRelations(props.opened && guarded);
+    const checking = guarded && (relations.isLoading || relations.isFetching);
+    const plan = guarded ? planRemoval(serverSelected, relations.isError ? undefined : relations.data) : undefined;
+    const deletesData = mode === "delete" || (plan?.deleteData.length ?? 0) > 0;
 
     useEffect(() => {
-        if (props.opened) {
-            if (config.values.interface.deleteTorrentData !== "remember selection") {
-                setDeleteData(
-                    config.values.interface.deleteTorrentData === "default on",
-                );
-            } else {
-                setDeleteData(config.values.interface.deleteTorrentDataSelection);
-            }
-        }
-    }, [config, props.opened]);
-
-    const onDeleteDataChanged = useCallback(
-        (e: React.ChangeEvent<HTMLInputElement>) => {
-            const value = e.currentTarget.checked;
-            setDeleteData(value);
-            config.values.interface.deleteTorrentDataSelection = value;
-        },
-        [config],
-    );
+        const settings = config.values.interface;
+        const deleteData = settings.deleteTorrentData === "remember selection"
+            ? settings.deleteTorrentDataSelection
+            : settings.deleteTorrentData === "default on";
+        setMode(props.opened && (props.preselectDeleteData || deleteData) ? "delete" : "keep");
+    }, [config, props.opened, props.preselectDeleteData]);
 
     const remove = useRemoveTorrents();
 
-    const onDelete = useCallback(() => {
+    const onDelete = () => {
+        const settings = config.values.interface;
+        if (settings.deleteTorrentData === "remember selection" && (!props.preselectDeleteData || mode !== "delete")) {
+            settings.deleteTorrentDataSelection = mode === "delete";
+        }
+        const ids = Array.from(serverSelected);
         remove(
-            {
-                torrentIds: Array.from(serverSelected),
-                deleteData,
-            },
+            plan ?? { keepData: mode === "keep" ? ids : [], deleteData: mode === "delete" ? ids : [] },
             {
                 onError: (e) => {
                     console.error("Error removing torrents", e);
@@ -72,7 +71,7 @@ export function RemoveModal(props: ModalState) {
             },
         );
         props.close();
-    }, [remove, serverSelected, deleteData, props, t]);
+    };
 
     return (
         <HkModal
@@ -87,18 +86,42 @@ export function RemoveModal(props: ModalState) {
             <TorrentsNames />
             <Checkbox
                 label={t("remove.deleteData")}
-                checked={deleteData}
-                onChange={onDeleteDataChanged}
-                my="xl"
+                checked={mode === "delete"}
+                onChange={(event) => {
+                    setMode(event.currentTarget.checked ? "delete" : "keep");
+                }}
+                mt="lg"
             />
+            <Checkbox
+                label={t("remove.deleteUnshared")}
+                checked={guarded}
+                onChange={(event) => {
+                    setMode(event.currentTarget.checked ? "unshared" : "keep");
+                }}
+                my="sm"
+            />
+            {plan !== undefined && (checking
+                ? <Text size="sm">{t("relations.checking")}</Text>
+                : <>
+                    <Text size="sm">
+                        {t("remove.summary", {
+                            total: serverSelected.size, keep: plan.keepData.length, deleted: plan.deleteData.length,
+                        })}
+                    </Text>
+                    {plan.unknown > 0 && <Text size="sm" c="orange">{t("remove.unknown", { total: plan.unknown })}</Text>}
+                </>)}
             <Divider my="sm" />
-            <Group position="center" spacing="md">
-                <Button onClick={onDelete} variant="filled" color="red" data-autofocus>
-                    {deleteData ? t("remove.delete") : t("remove.remove")}
+            <Group justify="center" gap="md">
+                <Button
+                    onClick={onDelete}
+                    disabled={checking || serverSelected.size === 0}
+                    variant="filled"
+                    color="red"
+                    data-autofocus
+                >
+                    {deletesData ? t("remove.delete") : t("remove.remove")}
                 </Button>
-                <Button onClick={props.close} variant="light">
-                    {t("remove.cancel")}
-                </Button>
+                <Button onClick={props.close} variant="light">{t("remove.cancel")}</Button>
             </Group>
         </HkModal>
     );

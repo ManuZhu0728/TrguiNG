@@ -22,11 +22,11 @@ import type { ProgressBarVariant } from "./components/progressbar";
 import { Status } from "rpc/transmission";
 import type { Torrent } from "rpc/torrent";
 import { formatDate } from "date-fns";
-import i18n from "./i18n";
+import { translate } from "./i18n/translate";
 
 const SIUnits = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB"];
 
-export function bytesToHumanReadableStr(value: number): string {
+export function bytesToHumanReadableStr(value: number, maxPrecision: number = 2): string {
     let unit = "";
     let divisor = 1.0;
 
@@ -36,13 +36,14 @@ export function bytesToHumanReadableStr(value: number): string {
     }
 
     const tmp = value / divisor;
+    let precision = maxPrecision;
 
-    let fp = 2;
-    if (tmp >= 100) fp = 1;
-    if (tmp >= 1000) fp = 0;
-    if (unit === "B") fp = 0;
+    if (tmp >= 100) precision -= 1;
+    if (tmp >= 1000) precision -= 0;
+    if (unit === "B") precision = 0;
+    if (precision < 0) precision = 0;
 
-    return `${tmp.toFixed(fp)} ${unit}`;
+    return `${tmp.toFixed(precision)} ${unit}`;
 }
 
 export function byteRateToHumanReadableStr(value: number): string {
@@ -50,7 +51,7 @@ export function byteRateToHumanReadableStr(value: number): string {
     else return `${bytesToHumanReadableStr(value)}/s`;
 }
 
-export function secondsToHumanReadableStr(value: number): string {
+export function secondsToHumanReadableStr(value: number, t: (key: string) => string = translate): string {
     let duration = {
         days: Math.floor(value / 86400),
         hours: Math.floor(value / 3600) % 24,
@@ -58,23 +59,14 @@ export function secondsToHumanReadableStr(value: number): string {
         seconds: value % 60,
     };
     // Make it coarse
-    if (duration.days >= 10)
-        duration = { days: duration.days, hours: 0, minutes: 0, seconds: 0 };
-    else if (duration.days > 0)
-        duration = { ...duration, minutes: 0, seconds: 0 };
+    if (duration.days >= 10) duration = { days: duration.days, hours: 0, minutes: 0, seconds: 0 };
+    else if (duration.days > 0) duration = { ...duration, minutes: 0, seconds: 0 };
     else if (duration.days > 0 || duration.hours > 0) duration.seconds = 0;
     let s = "";
-    if (duration.days > 0) s = `${duration.days}${i18n.t("units.days")}`;
-    if (duration.hours > 0)
-        s = (s !== "" ? s + " " : "") + `${duration.hours}${i18n.t("units.hours")}`;
-    if (duration.minutes > 0)
-        s =
-      (s !== "" ? s + " " : "") +
-      `${duration.minutes}${i18n.t("units.minutes")}`;
-    if (duration.seconds > 0)
-        s =
-      (s !== "" ? s + " " : "") +
-      `${duration.seconds}${i18n.t("units.seconds")}`;
+    if (duration.days > 0) s = `${duration.days}${t("units.days")}`;
+    if (duration.hours > 0) s = (s !== "" ? s + " " : "") + `${duration.hours}${t("units.hours")}`;
+    if (duration.minutes > 0) s = (s !== "" ? s + " " : "") + `${duration.minutes}${t("units.minutes")}`;
+    if (duration.seconds > 0) s = (s !== "" ? s + " " : "") + `${duration.seconds}${t("units.seconds")}`;
     return s;
 }
 
@@ -83,12 +75,15 @@ export function timestampToDateString(value: number, config: Config): string {
     const date = new Date(value * 1000);
     if (config.values.interface.useCustomDateTimeFormat) {
         const dateFormat = config.values.interface.dateFormat.replace("mm", "MM");
-        const timeFormat =
-      config.values.interface.timeFormat === "12h" ? "hh:mm:ss a" : "HH:mm:ss";
+        const timeFormat = config.values.interface.timeFormat === "12h" ? "hh:mm:ss a" : "HH:mm:ss";
         return `${formatDate(date, dateFormat)} ${formatDate(date, timeFormat)}`;
     } else {
         return date.toLocaleString();
     }
+}
+
+export function directoryForClipboard(path: string): string {
+    return path === "/" || /^[a-z]:\/$/i.test(path) ? path : path.replace(/\/+$/, "");
 }
 
 export function ensurePathDelimiter(path: string): string {
@@ -112,11 +107,7 @@ export function swapElements(a: unknown[], i: number, j: number) {
     }
 }
 
-export function reorderElements<T>(
-    list: T[],
-    startIndex: number,
-    endIndex: number,
-): T[] {
+export function reorderElements<T>(list: T[], startIndex: number, endIndex: number): T[] {
     const result = Array.from(list);
     const [removed] = result.splice(startIndex, 1);
     result.splice(endIndex, 0, removed);
@@ -132,10 +123,7 @@ export function pathMapFromServer(path: string, config: ServerConfig) {
     let mappedPath = path;
     const normalizedPath = normalizePath(path);
     for (const mapping of config.pathMappings) {
-        if (
-            mapping.from.length > 0 &&
-      normalizedPath.startsWith(normalizePath(mapping.from))
-        ) {
+        if (mapping.from.length > 0 && normalizedPath.startsWith(normalizePath(mapping.from))) {
             mappedPath = mapping.to + mappedPath.substring(mapping.from.length);
             break;
         }
@@ -147,10 +135,7 @@ export function pathMapToServer(path: string, config: ServerConfig) {
     let mappedPath = path;
     const normalizedPath = normalizePath(path);
     for (const mapping of config.pathMappings) {
-        if (
-            mapping.to.length > 0 &&
-      normalizedPath.startsWith(normalizePath(mapping.to))
-        ) {
+        if (mapping.to.length > 0 && normalizedPath.startsWith(normalizePath(mapping.to))) {
             mappedPath = mapping.from + mappedPath.substring(mapping.to.length);
             break;
         }
@@ -158,13 +143,9 @@ export function pathMapToServer(path: string, config: ServerConfig) {
     return mappedPath;
 }
 
-export function eventHasModKey(
-    event: React.MouseEvent<Element> | React.KeyboardEvent<Element>,
-) {
-    return (
-        (navigator.platform.startsWith("Mac") && event.metaKey) ||
-    (!navigator.platform.startsWith("Mac") && event.ctrlKey)
-    );
+export function eventHasModKey(event: React.MouseEvent<Element> | React.KeyboardEvent<Element>) {
+    return (navigator.platform.startsWith("Mac") && event.metaKey)
+        || (!navigator.platform.startsWith("Mac") && event.ctrlKey);
 }
 
 export function modKeyString() {
@@ -172,13 +153,10 @@ export function modKeyString() {
 }
 
 export function decodeMagnetLink(magnet: string) {
-    const params = magnet
-        .substring(8)
-        .split("&")
-        .map((p) => {
-            const eqIndex = p.indexOf("=");
-            return [p.substring(0, eqIndex), p.substring(eqIndex + 1)];
-        });
+    const params = magnet.substring(8).split("&").map((p) => {
+        const eqIndex = p.indexOf("=");
+        return [p.substring(0, eqIndex), p.substring(eqIndex + 1)];
+    });
 
     let hash = params.find((p) => p[0] === "xt")?.[1] ?? "";
     if (hash.startsWith("urn:btih:")) hash = hash.substring(9).toLowerCase();
@@ -194,10 +172,7 @@ export function decodeMagnetLink(magnet: string) {
     };
 }
 
-export function mergeTrackerLists(
-    currentTrackers: string[][],
-    newTrackers: string[][],
-) {
+export function mergeTrackerLists(currentTrackers: string[][], newTrackers: string[][]) {
     const uniqueTrackers = new Set<string>();
     currentTrackers.forEach((tier) => {
         tier.forEach((tracker) => uniqueTrackers.add(tracker));
@@ -207,9 +182,7 @@ export function mergeTrackerLists(
 
     newTrackers.forEach((tier, i) => {
         if (i >= mergedTrackers.length) {
-            const filteredTier = tier.filter(
-                (tracker) => !uniqueTrackers.has(tracker),
-            );
+            const filteredTier = tier.filter((tracker) => !uniqueTrackers.has(tracker));
             if (filteredTier.length > 0) {
                 mergedTrackers.push(filteredTier);
                 filteredTier.forEach((tracker) => uniqueTrackers.add(tracker));
@@ -232,6 +205,7 @@ export function mergeTrackerLists(
 const badChars = /[<>:"\\/|?*]/g;
 
 export function fileSystemSafeName(name: string) {
+    if (name === "") return "_";
     return name.replace(badChars, "_");
 }
 
@@ -245,10 +219,7 @@ export function torrentProgressbarStyle(torrent: Torrent, config: Config) {
 
     let variant: ProgressBarVariant = "default";
     if (config.values.interface.colorfulProgressbars) {
-        if (
-            (torrent.error !== undefined && torrent.error > 0) ||
-      torrent.cachedError !== ""
-        ) {
+        if ((torrent.error !== undefined && torrent.error > 0) || torrent.cachedError !== "") {
             variant = "red";
         } else {
             if (torrent.status === Status.stopped && torrent.sizeWhenDone > 0) {
@@ -259,11 +230,9 @@ export function torrentProgressbarStyle(torrent: Torrent, config: Config) {
                 }
             } else if (torrent.status === Status.seeding) {
                 variant = "green";
-            } else if (
-                torrent.status === Status.queuedToVerify ||
-        torrent.status === Status.queuedToDownload ||
-        torrent.status === Status.queuedToSeed
-            ) {
+            } else if (torrent.status === Status.queuedToVerify
+                || torrent.status === Status.queuedToDownload
+                || torrent.status === Status.queuedToSeed) {
                 variant = "grey";
             }
         }
