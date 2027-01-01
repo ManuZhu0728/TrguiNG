@@ -118,9 +118,9 @@
 
 ### 9. 按主 Tracker 筛选和汇总上传速度
 
-[Tracker 分布](../src/components/filters.tsx)按当前搜索和其他侧栏条件统计。点击站点进一步筛选，切换站点时保留其他条件，点击分组标题旁的 × 清除站点条件。每个任务只归入一个主 Tracker，速度为这些任务的 `rateUpload` 总和，无法据此判断流量来自哪个 Tracker 的用户。参考[旧版统计](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/server.tsx#L235-L247)。
+[Tracker 分布](../src/components/filters.tsx)按当前搜索和其他侧栏条件统计。每个站点只占一行，平时按「显示分组体积」设置显示体积，选中「活动中」时同一位置显示上传速度。点击站点进一步筛选，切换站点时保留其他条件，点击分组标题旁的 × 清除站点条件。每个任务只归入一个主 Tracker，速度为这些任务的 `rateUpload` 总和，无法据此判断流量来自哪个 Tracker 的用户。参考[旧版统计](https://github.com/jayzcoder/TrguiNG/blob/9e0a131ef0b83da97b447d93b62121dff0310e7a/src/components/server.tsx#L235-L247)。
 
-**验收** 两个同站任务分别上传 2 和 3 KB/s，统计为 5 KB/s。多 Tracker 不重复计数，切换搜索条件后速度和数量跟随更新。窄侧栏同时显示体积时，零上传的站点省略速度行。即使当前站点没有匹配项，也能清除站点条件。
+**验收** 选中「活动中」，两个同站任务分别上传 2 和 3 KB/s，统计为 5 KB/s。多 Tracker 不重复计数，切换搜索条件后速度和数量跟随更新。窄侧栏在切换筛选或上传速度变化时保持相同行高。即使当前站点没有匹配项，也能清除站点条件。
 
 ### 10. 批量替换 Tracker 域名
 

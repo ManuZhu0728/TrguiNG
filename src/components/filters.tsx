@@ -309,10 +309,9 @@ const FilterRow = React.memo(function FilterRow(props: FilterRowProps) {
         </div>
         <div style={{ flexShrink: 0 }}>{`(${props.stats.count})`}</div>
         {(props.showSizes || props.stats.rateUpload !== undefined) && <div className="filter-stats">
-            {props.stats.rateUpload !== undefined && <span data-idle={props.stats.rateUpload === 0 || undefined}>
-                {`↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`}
-            </span>}
-            {props.showSizes && <span>{`[${bytesToHumanReadableStr(props.stats.size, 1)}]`}</span>}
+            {props.stats.rateUpload !== undefined
+                ? `↑ ${byteRateToHumanReadableStr(props.stats.rateUpload)}`
+                : `[${bytesToHumanReadableStr(props.stats.size, 1)}]`}
         </div>}
     </Flex>;
 });
@@ -593,19 +592,21 @@ export const Filters = React.memo(function Filters({
     }, [config, torrents]);
 
     const activeTracker = currentFilters.find(isTrackerFilter);
+    const showTrackerSpeed = currentFilters.some((filter) => filter.id === "status-Active");
     const trackers = useMemo(() => {
-        const counts: Record<string, { count: number, size: number, rateUpload: number }> = Object.create(null);
+        const counts: Record<string, FilterRowProps["stats"]> = Object.create(null);
+        const emptyStats = () => ({ count: 0, size: 0, rateUpload: showTrackerSpeed ? 0 : undefined });
         for (const torrent of trackerTorrents) {
-            const stats = counts[torrent.cachedMainTracker] ??= { count: 0, size: 0, rateUpload: 0 };
+            const stats = counts[torrent.cachedMainTracker] ??= emptyStats();
             stats.count++;
             stats.size += torrent.sizeWhenDone;
-            stats.rateUpload += torrent.rateUpload;
+            if (stats.rateUpload !== undefined) stats.rateUpload += torrent.rateUpload;
         }
         if (activeTracker !== undefined) {
-            counts[activeTracker.id.slice("tracker-".length)] ??= { count: 0, size: 0, rateUpload: 0 };
+            counts[activeTracker.id.slice("tracker-".length)] ??= emptyStats();
         }
         return counts;
-    }, [trackerTorrents, activeTracker]);
+    }, [trackerTorrents, activeTracker, showTrackerSpeed]);
 
     const errors = useMemo(() => {
         const counts: Record<string, { count: number, size: number }> = Object.create(null);

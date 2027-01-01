@@ -132,10 +132,9 @@ svg:not(:root) {
 }
 
 .filter-stats {
-    display: flex;
     flex-shrink: 0;
     margin-left: auto;
-    gap: var(--mantine-spacing-sm);
+    font-variant-numeric: tabular-nums;
 }
 
 .related-filters {
@@ -174,14 +173,7 @@ svg:not(:root) {
 
 @container (max-width: 22rem) {
     .filter-stats {
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 0;
         font-size: 0.9em;
-    }
-
-    .filter-stats [data-idle]:not(:only-child) {
-        display: none;
     }
 }
 
