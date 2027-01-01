@@ -129,36 +129,23 @@ jobs:
         with:
           args: --target ${{ matrix.platform.rust_target }}
 
-      - name: Prepare artifact paths
-        if: matrix.platform.os == 'macos-latest'
-        id: prepare_outputs
-        run: |
-          # join the tauri action output into a newline-separated string
-          ARTIFACTS_RAW="${{ join(fromJSON(steps.tauri_build.outputs.artifactPaths), '\n') }}"
-          # append .tar.gz to each non-empty line and produce a JSON array
-          ARTIFACT_JSON=$(printf '%s' "$ARTIFACTS_RAW" | jq -R -s -c 'split("\n") | map(select(length > 0) | . + ".tar.gz")')
-          echo Outputs:
-          echo "$ARTIFACT_JSON"
-          echo "ARTIFACT_PATHS=${ARTIFACT_JSON}" >> $GITHUB_OUTPUT
-
       - name: Git status and version
         run: |
           git status
           git describe --tags --dirty --always
           git diff
 
-      # The artifacts output can now be used to upload the artifacts
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform.os == 'macos-latest'
-        with:
-          name: ${{ matrix.platform.rust_target }}
-          path: "${{ join(fromJSON(steps.prepare_outputs.outputs.ARTIFACT_PATHS), '\n') }}"
+      - name: Name desktop downloads with the EE version
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri_build.outputs.artifactPaths }}
+          RUST_TARGET: ${{ matrix.platform.rust_target }}
+        run: node ci/pack-desktop.mjs
 
       - uses: actions/upload-artifact@v4
-        if: matrix.platform.os != 'macos-latest'
         with:
           name: ${{ matrix.platform.rust_target }}
-          path: "${{ join(fromJSON(steps.tauri_build.outputs.artifactPaths), '\n') }}"
+          path: ${{ runner.temp }}/desktop
+          if-no-files-found: error
 
   publish:
     needs: [build-web, build-binaries]
@@ -176,11 +163,6 @@ jobs:
         id: download
         with:
           path: artifacts
-      - name: Rename mac app archives
-        if: needs.build-web.outputs.stable == 'true'
-        run: |
-          mv artifacts/x86_64-apple-darwin/TrguiNG.app.tar.gz artifacts/x86_64-apple-darwin/TrguiNG_x86_64.app.tar.gz
-          mv artifacts/aarch64-apple-darwin/TrguiNG.app.tar.gz artifacts/aarch64-apple-darwin/TrguiNG_aarch64.app.tar.gz
       - name: Downloaded artifacts
         run: ls -lhR artifacts/
 
