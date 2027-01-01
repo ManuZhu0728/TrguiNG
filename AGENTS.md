@@ -90,8 +90,8 @@ wget -nv -O src-tauri/dbip.mmdb "https://github.com/openscopeproject/TrguiNG/rel
   changes).
 - `npm run webpack-prod` alone builds the web bundle into `dist/` (usable as
   `TRANSMISSION_WEB_HOME`).
-- `webpack.common.mjs` writes `src/build/version.json` (git describe +
-  tauri.conf version) on every build; override with `TRGUING_VERSION` env.
+- `webpack.common.mjs` writes `src/build/version.json` from `ee-version.json`
+  and the Tauri package version. `TRGUING_VERSION` overrides the display version.
   `src/build/` is generated and gitignored.
 
 Linux build deps (CI): libgtk-3-dev, webkit2gtk-4.1, libappindicator3-dev,
@@ -106,10 +106,13 @@ librsvg2-dev, patchelf, libasound2-dev, libfontconfig-dev.
   is eslint-driven (VS Code formatOnSave uses eslint).
 - Rust: `cargo clippy` in `src-tauri/` (CI runs it with a `touch
   src-tauri/dbip.mmdb` stub).
-- CI (`.github/workflows/`): `lint.yml` (eslint on `src/`, clippy on
-  `src-tauri/`, path-filtered), `build.yml` (matrix cross-builds, web zip,
-  release on tag, AUR publish via `ci/generate_pkgbuild.py`),
-  `weekly_check_commits.yml` (triggers weekly builds).
+- CI (`.github/workflows/`): `lint.yml` checks changed source paths.
+  Run `build.yml` manually for artifacts. Weekly builds and AUR publishing
+  run only in the upstream repository.
+- Follow [the EE release process](docs/EE_DESIGN.md). Tag Web betas on
+  `ee-next`. Merge into `master` and push it before tagging a stable release.
+  Compare stable releases and the first beta with the previous stable EE
+  release. Compare later betas with the preceding beta in the same cycle.
 - No test suite in the repo. Verify changes by running the app (dev server +
   tauri) or the webpack bundle as a web interface.
 
@@ -117,9 +120,8 @@ librsvg2-dev, patchelf, libasound2-dev, libfontconfig-dev.
 
 - Every source file (TS and Rust) starts with the AGPL-3.0 copyright header.
   New files must include it.
-- Version is kept in sync across `package.json`, `package-lock.json`,
-  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` by `update_version.sh
-  <version>` (creates `*.bkp` backups, gitignored).
+- Edit `ee-version.json` and run `./update_version.sh` to sync the numeric
+  package version across npm, Tauri, Cargo and their lockfiles.
 - Icons: edit SVG, export 1024px PNG, then `cargo tauri icon ./icons/app.png`
   from `src-tauri` (see `src-tauri/icons/README.md`).
 - `Cargo.toml` is pinned to LF line endings via `.gitattributes`.

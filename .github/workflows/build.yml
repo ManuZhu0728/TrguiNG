@@ -37,6 +37,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "stable=$(jq '.channel == "stable"' ee-version.json)" >> "$GITHUB_OUTPUT"
           jq -r '"upstream=v\(.upstreamVersion) @ \(.upstreamCommit)"' ee-version.json >> "$GITHUB_OUTPUT"
+      - name: Verify the stable release commit is on master
+        if: github.event_name == 'push' && steps.release.outputs.stable == 'true'
+        run: |
+          git fetch --no-tags origin refs/heads/master
+          git merge-base --is-ancestor HEAD FETCH_HEAD || {
+            echo "::error::Merge the release commit into master before pushing the stable tag."
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: build web
@@ -48,7 +56,7 @@ jobs:
     if: needs.build-web.outputs.stable == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Download dbip database
         run: ./ci/fetch_latest_dbip.sh
       - uses: actions/upload-artifact@v4
@@ -80,7 +88,7 @@ jobs:
         run: |
           git config --global core.autocrlf input
 
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       # Download the previously uploaded artifacts
       - uses: actions/download-artifact@v4
@@ -90,7 +98,7 @@ jobs:
           path: src-tauri/
 
       - name: setup node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: 'npm'
@@ -176,6 +184,16 @@ jobs:
       - name: Downloaded artifacts
         run: ls -lhR artifacts/
 
+      - name: Compare with the previous stable EE release
+        if: needs.build-web.outputs.stable == 'true'
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName |
+            jq -er --arg current "$GITHUB_REF_NAME" 'first(.[].tagName | select(. != $current))')
+          echo "compare=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
       # And create a release with the artifacts attached
       - name: 'create release'
         uses: softprops/action-gh-release@v2
@@ -188,6 +206,8 @@ jobs:
           files: ./artifacts/**/*
           body: |
             Upstream TrguiNG ${{ needs.build-web.outputs.upstream }}
+
+            ${{ steps.previous.outputs.compare }}
 
       - name: Publish the Web beta when requested by the annotated tag
         if: needs.build-web.outputs.stable == 'false'
@@ -209,7 +229,7 @@ jobs:
     if: github.repository == 'openscopeproject/TrguiNG' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Determine version
         id: determine-version
         run: |

@@ -1,10 +1,10 @@
 # TrguiNG EE 设计与发布约定
 
-TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游兼容构建。第一阶段已发布 [Web 测试版 `1.5.1-r2-beta1`](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1)。后续功能的优先级、实现建议与验收场景见[开发路线图](EE_ROADMAP.md)。
+TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游兼容构建。[`1.5.1-r2`](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2) 经七轮 Web 测试后正式发布。各阶段的功能与验收场景见[开发路线图](EE_ROADMAP.md)。
 
 ## 第一阶段范围
 
-从 `upstream/master` 创建 `ee-next`，保留旧 `master` 和历史标签。沿用上游的国际化框架、错误分组和分组体积展示，只迁移仍有差异的 EE 功能。
+第一阶段从 `upstream/master` 创建了 `ee-next`，沿用上游的国际化框架、错误分组和分组体积展示，只迁移仍有差异的 EE 功能。`r2` 的成果已合回 `master`，旧提交和历史标签均保留。
 
 | 工作项 | 验收标准 |
 | --- | --- |
@@ -17,11 +17,11 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 
 ## 版本号
 
-对外使用 `上游正式版本-r修订号`。旧版 `v1.5.1-ee` 视为该基线的第一次发行，沿用原标签。下一版从 `r2` 开始。同一基线每次正式发布递增修订号，实际同步到新的上游正式版后从 `r1` 开始。
+对外使用 `上游正式版本-r修订号`。旧版 `v1.5.1-ee` 视为该基线的第一次发行，沿用原标签。同一基线每次正式发布递增修订号，实际同步到新的上游正式版后从 `r1` 开始。
 
-采用上游正式版之后的开发代码时，保留最近已合入的上游正式版本号，在关于页面和发行说明中另列实际采用的上游提交。例如 `1.5.1-r2` 可标注“上游 v1.5.1 之后的 [ba7faa5](https://github.com/openscopeproject/TrguiNG/commit/ba7faa553cc688a22a0b4f56dc1d547cfcd392f2)”。旧 fork 也用过 `v1.5.2` 至 `v1.5.6`，不能用本地最近的标签推断上游版本。
+采用上游正式版之后的开发代码时，保留最近已合入的上游正式版本号，在关于页面和发行说明中另列实际采用的上游提交。例如 `1.5.1-r2` 同步到上游 v1.5.1 之后的 [125698f](https://github.com/openscopeproject/TrguiNG/commit/125698f7bd05efd7f9522f518b36d26a2d797690)。旧 fork 也用过 `v1.5.2` 至 `v1.5.6`，不能用本地最近的标签推断上游版本。
 
-桌面安装包保留上游版本的前两段，第三段按 `上游补丁号 × 100 + EE 修订号` 换算。修订号范围为 `1–99`。安装升级比较内部数字版本，避免把 `r10` 排在 `r9` 前面。
+WebUI 和桌面端的“关于”都显示对外版本。桌面安装包使用数字版本判断升级顺序，保留上游版本的前两段，第三段按 `上游补丁号 × 100 + EE 修订号` 换算。修订号范围为 `1–99`。例如 `1.5.1-r2` 的第三段为 `1 × 100 + 2 = 102`，因此安装包文件名和系统中可见 `1.5.102`。
 
 | 场景 | 对外版本 | 桌面内部版本 |
 | --- | --- | --- |
@@ -33,14 +33,18 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 
 `1.5.102` 高于旧安装包的 `1.5.1` 和 `1.5.6`。这一规则只解决 EE 自身的升级顺序。桌面版仍与官方共用安装标识，切回官方版可能收到降级提示。
 
-## 构建与发布
+## 分支与构建
 
-发布时只维护 [ee-version.json](../ee-version.json)。以下为正式版示例，测试时将 `channel` 改为 `beta1`、`beta2` 等，沿用目标正式版的修订号。
+- `master` 是默认分支，保存已验收的正式版代码。后续开发沿用 `ee-next`，上游同步和功能改动先在这里集成。较大的改动可以开短期功能分支，完成后合回 `ee-next`。
+- 普通推送触发 [Lint](../.github/workflows/lint.yml)，按文件变化执行检查。上游的[每周构建检查](../.github/workflows/weekly_check_commits.yml) 仅在上游仓库运行。
+- 试用开发分支的最新代码时，在 [Actions → build](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml) 选择 **Run workflow → ee-next**，从该次运行的 **Artifacts** 下载。手动构建沿用分支的版本号，`betaN` 只打 Web 包，`stable` 同时打桌面包，两者都不创建 Release。
+
+版本号只在 [ee-version.json](../ee-version.json) 中维护。以下是 `1.5.1-r2` 的正式版配置。若下一轮仍基于上游 `1.5.1`，将 `revision` 改为 `3`，`channel` 从 `beta1` 开始。
 
 ```json
 {
   "upstreamVersion": "1.5.1",
-  "upstreamCommit": "ba7faa553cc688a22a0b4f56dc1d547cfcd392f2",
+  "upstreamCommit": "125698f7bd05efd7f9522f518b36d26a2d797690",
   "revision": 2,
   "channel": "stable"
 }
@@ -48,18 +52,24 @@ TrguiNG EE 面向 PT 和 NAS 用户，优先维护 WebUI，桌面端跟随上游
 
 1. 修改版本配置后运行 [`./update_version.sh`](../update_version.sh)，同步 npm、Tauri、Cargo 和两个锁文件中的内部版本。
 2. 在仓库根目录运行 `npm ci` 和 `npm run build-web`，得到 `dist/trguing-web-<展示版本>.zip`。[Webpack](../webpack.common.mjs) 生成的展示版本供关于页面和 ZIP 共用，本地可用 `TRGUING_VERSION` 覆盖。
-3. [构建流程](../.github/workflows/build.yml) 手动运行时只生成构建产物。推送匹配展示版本的标签后创建发布草稿。测试标签（如 `v1.5.1-r2-beta1`）只打 Web 包并标记为 Pre-release。正式标签（如 `v1.5.1-r2`）同时构建桌面包，发布前用旧 EE 安装包验证升级。
-4. 要在 Web 测试包上传成功后直接公开预发布版，使用附注标签，标题单独写 `[publish-beta]`，空一行后写发行说明。其他标签仍保留草稿，正式版始终手动发布。
+
+## 发布顺序
+
+1. **Beta** 在 `ee-next` 上提交测试版本配置和代码，验证后给该提交打标签，例如 `v1.5.1-r3-beta1`。同一轮继续递增 Beta 序号。[构建流程](../.github/workflows/build.yml) 只打 Web 包，默认创建预发布草稿。需要自动公开时使用附注标签，标题单独写 `[publish-beta]`，空一行后写完整发行说明。
+2. **正式版** 在 `ee-next` 上将 `channel` 改为 `stable`，保留已测试的基线和修订号，提交并验证。切到最新的 `master`，执行 `git merge --ff-only ee-next` 并先推送 `master`。若两条分支已分叉，先在 `ee-next` 合入 `master`，重新验证后再合回。
+3. 确认远端 `master` 指向验收过的提交，再从 `master` 打正式标签并推送。Actions 检查标签提交已进入 `master`，构建 WebUI 与桌面包，并在草稿中填入与上个正式版的对比链接。核对附件、旧版升级和下方发行说明后，手动公开正式版。
 
 ## GitHub 发行说明
 
 标题只用完整标签名，如 `v1.5.1-r2-beta1`。沿用 [首个 r2 测试版](https://github.com/ManuZhu0728/TrguiNG/releases/tag/v1.5.1-r2-beta1) 的格式，正文按顺序只写三项。
 
 1. 用一个 `[!IMPORTANT]` 提示框，先英文、后中文，各用一两句说明版本关系、上游基线和发布范围。使用上游开发代码时附实际提交的短哈希和链接。
-2. 单独一行放一个 [GitHub Compare 链接](https://github.com/ManuZhu0728/TrguiNG/compare/v1.5.1-ee...v1.5.1-r2-beta1)，从上一版 EE 标签对比到本次标签。
+2. 单独一行放 GitHub Compare 链接。**正式版和 Beta1 都从上一个 EE 正式版开始对比**，例如 [v1.5.1-ee → v1.5.1-r2](https://github.com/ManuZhu0728/TrguiNG/compare/v1.5.1-ee...v1.5.1-r2)。同一轮的 Beta2 起与前一个 Beta 对比，例如 [Beta6 → Beta7](https://github.com/ManuZhu0728/TrguiNG/compare/v1.5.1-r2-beta6...v1.5.1-r2-beta7)。
 3. 每条 EE 提交占一行，保留原提交标题、短哈希和 `@作者`。只列本次新增的 EE 提交，上游提交留在对比页。安装和回退说明放在 README。
 
 直接发布 Web 测试版时，将这三项写入附注标签正文。通过草稿发布时，发布前按同一格式编辑并预览。
+
+`v1.5.1-r2` 发布后才合回 `master`。以这个标签为比较起点时，公开链接仍用该标签，整理提交清单则从文件内容相同的合并提交 [e563039](https://github.com/ManuZhu0728/TrguiNG/commit/e563039fd662ac4af9a5e89b2b3a0f7d437e425d) 开始，避免重复列出旧 `master` 的历史。
 
 ## 修改原则
 
