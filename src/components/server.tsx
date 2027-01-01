@@ -25,7 +25,7 @@ import { ConfigContext, ServerConfigContext } from "../config";
 import type { ServerTorrentData, Torrent } from "../rpc/torrent";
 import { ServerRpcVersionContext, ServerSelectedTorrentsContext, ServerTorrentDataContext } from "../rpc/torrent";
 import { MemoizedDetails } from "./details";
-import type { TorrentFilter } from "./filters";
+import type { FilterAction, TorrentFilter } from "./filters";
 import { DefaultFilter, Filters, isTrackerFilter, RelationHeader } from "./filters";
 import { Statusbar } from "./statusbar";
 import { TorrentTable, useInitialTorrentRequiredFields } from "./tables/torrenttable";
@@ -49,7 +49,7 @@ interface RelationView {
 
 function currentFiltersReducer(
     oldFilters: TorrentFilter[],
-    action: { verb: "set" | "toggle", filter: TorrentFilter } | { verb: "restore", filters: TorrentFilter[] },
+    action: FilterAction | { verb: "restore", filters: TorrentFilter[] },
 ) {
     if (action.verb === "restore") return action.filters;
     if (isTrackerFilter(action.filter)) {
@@ -200,7 +200,7 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
 
     const source = view && torrents?.find((item) => item.id === view.sourceId);
     const relation = source && relations?.byId.get(source.id);
-    // Only scope the list and filters. Operations such as removal still need the whole server.
+    // Limit the table and its tracker breakdown. Sidebar categories and removal still use the full server.
     const visibleScope = useMemo(() => {
         if (view === undefined) return torrents ?? [];
         if (relation === undefined || relationsError) return [];
@@ -223,11 +223,13 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     }, [visibleScope, currentFilters, searchFilter]);
 
     useEffect(() => {
-        if ((torrents?.findIndex((t) => t.id === currentTorrent) ?? -1) === -1) setCurrentTorrentInt(undefined);
+        if (currentTorrent !== undefined && !filteredTorrents.some((t) => t.id === currentTorrent)) {
+            setCurrentTorrentInt(undefined);
+        }
 
         const ids: string[] = filteredTorrents.map((t) => t.id);
         selectedReducer({ verb: "filter", ids });
-    }, [torrents, filteredTorrents, currentTorrent, selectedReducer]);
+    }, [filteredTorrents, currentTorrent, selectedReducer]);
 
     const selectAllFiltered = useCallback(() => {
         const ids = filteredTorrents.map((t) => t.id);
@@ -235,17 +237,18 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
     }, [filteredTorrents, selectedReducer]);
     selectAll.current = selectAllFiltered;
 
-    const [scrollToRow, setScrollToRow] = useState<{ id: string }>();
-
-    useEffect(() => {
-        if (currentTorrent !== undefined) setScrollToRow({ id: `${currentTorrent}` });
-    }, [currentFilters, currentTorrent]);
+    const mainListPosition = useRef<ScrollToOptions>({});
 
     const modals = useRef<ModalCallbacks>(null);
 
     const rpcVersion = session?.["rpc-version"] as number ?? 0;
 
     const overlayVisible = sessionIsError || sessionIsLoading || rpcVersion < 14;
+
+    const clearSelection = useCallback(() => {
+        setCurrentTorrentInt(undefined);
+        selectedReducer({ verb: "set", ids: [] });
+    }, [selectedReducer]);
 
     const showRelations = useCallback((id: number) => {
         const search = searchRef.current?.value ?? "";
@@ -254,10 +257,8 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
             : { ...previous, sourceId: id });
         setCurrentFilters({ verb: "set", filter: { id: "", filter: DefaultFilter } });
         replaceSearch("");
-        setCurrentTorrentInt(undefined);
-        setScrollToRow(undefined);
-        selectedReducer({ verb: "set", ids: [] });
-    }, [currentFilters, replaceSearch, selectedReducer]);
+        clearSelection();
+    }, [currentFilters, replaceSearch, clearSelection]);
 
     const serverData = useMemo(() => ({
         torrents: torrents ?? [],
@@ -266,23 +267,29 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         relationsIncomplete: relations?.incomplete,
     }), [torrents, currentTorrent, showRelations, relations?.incomplete]);
 
-    const leaveRelations = (id: number) => {
+    const leaveRelations = () => {
         if (view === undefined) return;
         setView(undefined);
-        const restore = id === view.originId;
-        setCurrentFilters({ verb: "restore", filters: restore ? view.filters : [] });
-        replaceSearch(restore ? view.search : "");
+        const id = view.originId;
+        setCurrentFilters({ verb: "restore", filters: view.filters });
+        replaceSearch(view.search);
         const exists = torrents?.some((torrent) => torrent.id === id);
         setCurrentTorrentInt(exists ? id : undefined);
         selectedReducer({ verb: "set", ids: exists ? [String(id)] : [] });
     };
 
-    const related = view && {
-        source,
-        count: visibleScope.length,
-        back: () => { leaveRelations(view.sourceId); },
-        close: () => { leaveRelations(view.originId); },
-    };
+    const onSidebarFilter = useCallback((action: FilterAction) => {
+        if (view && action.filter.id !== "" && !isTrackerFilter(action.filter)) {
+            setView(undefined);
+            mainListPosition.current = {};
+            replaceSearch("");
+            clearSelection();
+            setCurrentFilters({ verb: "set", filter: action.filter });
+        } else {
+            setCurrentFilters(action);
+        }
+    }, [view, replaceSearch, clearSelection]);
+
     const relationMessage = () => {
         if (list === undefined || checking) return t("relations.checking");
         if (source === undefined) return t("relations.missing");
@@ -344,18 +351,16 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                     toggleTabStrip={toggleTabStrip}
                 />
             </Box>
-            {!showFiltersPanel && related && <RelationHeader {...related} compact />}
             <SplitLayout
                 key={`split-${showFiltersPanel ? "1" : "0"}-${showDetailsPanel ? "1" : "0"}-${mainSplit}`}
                 mainSplit={mainSplit}
                 left={showFiltersPanel
                     ? <div className="scrollable">
                         <Filters
-                            torrents={visibleScope}
-                            related={related}
+                            torrents={torrents ?? []}
                             trackerTorrents={trackerTorrents}
                             currentFilters={currentFilters}
-                            setCurrentFilters={setCurrentFilters}
+                            setCurrentFilters={onSidebarFilter}
                             selectAll={selectAllFiltered}
                             onShowRelations={setShowRelationFilters}
                             relationsError={relationsError}
@@ -363,9 +368,24 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                         />
                     </div>
                     : undefined}
-                right={
+                right={<Flex
+                    direction="column"
+                    w="100%"
+                    h="100%"
+                    miw={0}
+                    mih={0}
+                >
+                    {view && <RelationHeader
+                        source={source}
+                        torrents={visibleScope}
+                        incomplete={relations?.incomplete}
+                        currentFilters={currentFilters}
+                        setCurrentFilters={setCurrentFilters}
+                        onBack={leaveRelations}
+                    />}
                     <TorrentTable
                         relationSourceId={view?.sourceId}
+                        scrollPosition={view ? undefined : mainListPosition}
                         emptyMessage={view && filteredTorrents.length === 0
                             ? <Text c="dimmed" ta="center" mt="xl">{relationMessage()}</Text>
                             : undefined}
@@ -375,9 +395,9 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
                         selectedTorrents={selectedTorrents}
                         selectedReducer={selectedReducer}
                         onColumnVisibilityChange={setTableRequiredFields}
-                        scrollToRow={scrollToRow}
+                        scrollToRow={currentTorrent === undefined ? undefined : { id: String(currentTorrent) }}
                     />
-                }
+                </Flex>}
                 bottom={showDetailsPanel
                     ? <MemoizedDetails torrentId={currentTorrent} updates={updates} />
                     : undefined}

@@ -624,8 +624,8 @@
     },
     "relations": {
         "title": "Related torrents",
-        "all": "All related torrents",
-        "back": "Back to source torrent",
+        "all": "All",
+        "back": "Back",
         "exit": "Exit related torrents",
         "overlap": "Match",
         "sharedFiles": "Shared files",

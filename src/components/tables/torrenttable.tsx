@@ -299,8 +299,10 @@ function UploadRatioField(props: TableFieldProps) {
 function RelatedCountField({ torrent }: TableFieldProps) {
     const { t } = useTranslation();
     const { showRelations, relationsIncomplete } = useServerTorrentData();
+    if (torrent.relatedCount === 1) return <Box mx="auto">1</Box>;
     return <Anchor
         component="button"
+        mx="auto"
         size="inherit"
         c="inherit"
         underline="always"
@@ -510,6 +512,7 @@ export function TorrentTable(props: {
     modals: React.RefObject<ModalCallbacks>,
     torrents: Torrent[],
     relationSourceId?: number,
+    scrollPosition?: React.MutableRefObject<ScrollToOptions>,
     emptyMessage?: React.ReactNode,
     setCurrentTorrent: (id: string) => void,
     selectedTorrents: Set<number>,
@@ -533,6 +536,7 @@ export function TorrentTable(props: {
         }, {
             accessorKey: "sharedFileCount",
             header: t("relations.sharedFiles"),
+            cell: ({ row }) => <Box mx="auto">{row.original.sharedFileCount}</Box>,
             size: 106,
         });
         return columns;
@@ -542,12 +546,16 @@ export function TorrentTable(props: {
     const temporarySettings = useMemo(() => {
         if (!related) return undefined;
         const saved = config.values.interface.tables.torrents;
-        const first = ["name", "tracker", "overlap", "sharedFileCount", "relatedCount"];
+        const extra = ["overlap", "sharedFileCount"];
+        if (saved.columnVisibility.tracker === false) extra.unshift("tracker");
+        if (saved.columnVisibility.relatedCount === false) extra.push("relatedCount");
+        const columnOrder = saved.columnOrder.filter((id) => !extra.includes(id));
+        const afterName = columnOrder.indexOf("name") + 1;
+        columnOrder.splice(columnOrder[afterName] === "tracker" ? afterName + 1 : afterName, 0, ...extra);
         return {
             ...saved,
-            columnOrder: [...first, ...saved.columnOrder.filter((id) => !first.includes(id))],
+            columnOrder,
             columnVisibility: { ...saved.columnVisibility, tracker: true, relatedCount: true },
-            columnSizes: { name: 380, ...saved.columnSizes },
         };
     }, [config, related]);
 
@@ -586,7 +594,12 @@ export function TorrentTable(props: {
     const [info, setInfo, handler] = useContextMenu();
 
     return (
-        <Box w="100%" h="100%" onContextMenu={handler}>
+        <Box
+            w="100%"
+            h="100%"
+            mih={0}
+            onContextMenu={handler}
+        >
             <MemoizedTorrentContextMenu
                 contextMenuInfo={info}
                 setContextMenuInfo={setInfo}
@@ -597,6 +610,7 @@ export function TorrentTable(props: {
                 key={props.relationSourceId ?? "all"}
                 tablename="torrents"
                 temporarySettings={temporarySettings}
+                scrollPosition={props.scrollPosition}
                 emptyMessage={props.emptyMessage}
                 columns={columns}
                 data={props.torrents}

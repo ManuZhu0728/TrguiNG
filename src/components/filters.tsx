@@ -23,7 +23,7 @@ import * as Icon from "react-bootstrap-icons";
 import * as StatusIcons from "./statusicons";
 import type { FilterSectionName, SectionsVisibility, StatusFilterName } from "../config";
 import { ConfigContext, ServerConfigContext } from "../config";
-import { ActionIcon, Box, Divider, Flex, Menu, Text, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Box, Button, Divider, Flex, Menu, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { byteRateToHumanReadableStr, bytesToHumanReadableStr, directoryForClipboard, eventHasModKey } from "trutil";
 import { useContextMenu } from "./contextmenu";
@@ -143,80 +143,103 @@ const noLabelsFilter: NamedFilter = {
 
 export const DefaultFilter = statusFilters[0].filter;
 
-const overlapFilters: NamedFilter[] = [
-    { name: "all", filter: DefaultFilter, icon: Icon.Link45deg },
-    { name: "full", filter: (torrent) => torrent.overlap === "full", icon: Icon.Layers },
-    { name: "partial", filter: (torrent) => torrent.overlap === "partial", icon: Icon.Intersect },
-];
+const overlapFilters = [
+    { id: "all", filter: DefaultFilter },
+    { id: "full", filter: (torrent) => torrent.overlap === "full" },
+    { id: "partial", filter: (torrent) => torrent.overlap === "partial" },
+] as const satisfies readonly TorrentFilter[];
 
-interface RelationHeaderProps {
+interface RelationHeaderProps extends WithCurrentFilters {
     source?: Torrent,
-    count: number,
-    back: () => void,
-    close: () => void,
+    torrents: Torrent[],
+    incomplete?: boolean,
+    onBack: () => void,
 }
 
-export function RelationHeader({ source, count, back, close, compact }: RelationHeaderProps & { compact?: boolean }) {
+export function RelationHeader({ source, torrents, incomplete, onBack, currentFilters, setCurrentFilters }: RelationHeaderProps) {
     const { t } = useTranslation();
-    const exit = <ActionIcon
-        size="sm"
-        variant="subtle"
-        color="gray"
-        onClick={close}
-        title={t("relations.exit")}
-        aria-label={t("relations.exit")}
-    >
-        <Icon.XLg size="0.9rem" />
-    </ActionIcon>;
+    const full = useMemo(() => torrents.reduce((n, t) => n + Number(t.overlap === "full"), 0), [torrents]);
+    const counts = { all: torrents.length, full, partial: torrents.length - full };
+    const selected = overlapFilters.find((filter) => currentFilters.some((f) => f.id === filter.id))?.id ?? "all";
+    // A refresh may remove the last match for the selected filter. Keep "All" reachable.
+    const showFilters = (counts.full > 0 && counts.partial > 0) || counts[selected] === 0;
+    const single = full > 0 ? "full" : "partial";
+    const tracker = source?.cachedMainTracker === "<No trackers>" ? t("tables.trackers.noTrackers") : source?.cachedMainTracker;
+
     return <Flex
-        direction={compact ? "row" : "column"}
-        gap="xs"
-        px="sm"
+        className="relation-header"
+        role="region"
+        aria-label={t("relations.title")}
+        align="center"
+        wrap="wrap"
+        gap="sm"
+        px="xs"
         py="xs"
-        align={compact ? "center" : undefined}
     >
-        {compact
-            ? <Text fw={500} style={{ whiteSpace: "nowrap" }}>
-                {`${t("relations.title")} (${count})`}
-            </Text>
-            : <Divider
-                label={<Flex align="center" gap="xs">
-                    {t("relations.title")}
-                    {exit}
-                </Flex>}
-                labelPosition="center"
-            />}
-        {source && <UnstyledButton
-            className="relation-source"
-            onClick={back}
-            title={`${t("relations.back")} · ${source.name}`}
-            aria-label={t("relations.back")}
+        <Flex
+            align="center"
+            gap="sm"
+            miw={0}
+            style={{ flex: "1 1 14rem" }}
         >
-            <Icon.ArrowLeft size="1.1rem" style={{ flexShrink: 0 }} />
-            <Box miw={0}>
-                <Text truncate fw={500}>{source.name}</Text>
-                {!compact && <Text size="sm" c="dimmed" truncate>
-                    {source.cachedMainTracker === "<No trackers>"
-                        ? t("tables.trackers.noTrackers")
-                        : source.cachedMainTracker}
-                </Text>}
-            </Box>
-        </UnstyledButton>}
-        {compact && exit}
+            <Button
+                size="compact-sm"
+                variant="subtle"
+                leftSection={<Icon.ArrowLeft />}
+                title={t("relations.exit")}
+                onClick={onBack}
+                style={{ flexShrink: 0 }}
+            >
+                {t("relations.back")}
+            </Button>
+            {source && <>
+                <Text truncate fw={500} title={source.name}>{source.name}</Text>
+                <Text
+                    truncate
+                    c="dimmed"
+                    title={tracker}
+                    style={{ flexShrink: 0, maxWidth: "40%" }}
+                >
+                    {tracker}
+                </Text>
+            </>}
+        </Flex>
+        {incomplete && <Text c="orange" size="sm">{t("relations.incomplete")}</Text>}
+        {torrents.length > 0 && (showFilters
+            ? <Flex
+                gap={2}
+                wrap="wrap"
+                role="group"
+                aria-label={t("relations.overlap")}
+            >
+                {overlapFilters.map((filter) => <Button
+                    key={filter.id}
+                    size="compact-sm"
+                    variant={filter.id === selected ? "light" : "subtle"}
+                    color={filter.id === selected ? "indigo" : "gray"}
+                    c={filter.id === selected ? undefined : "inherit"}
+                    aria-pressed={filter.id === selected}
+                    onClick={() => { setCurrentFilters({ verb: "set", filter }); }}
+                >
+                    {`${t(`relations.${filter.id}`)} (${counts[filter.id]})`}
+                </Button>)}
+            </Flex>
+            : <Text size="sm" c="dimmed">{`${t(`relations.${single}`)} (${torrents.length})`}</Text>)}
     </Flex>;
+}
+
+export interface FilterAction {
+    verb: "set" | "toggle",
+    filter: TorrentFilter,
 }
 
 interface WithCurrentFilters {
     currentFilters: TorrentFilter[],
-    setCurrentFilters: React.Dispatch<{
-        verb: "set" | "toggle",
-        filter: TorrentFilter,
-    }>,
+    setCurrentFilters: React.Dispatch<FilterAction>,
 }
 
 interface FiltersProps extends WithCurrentFilters {
     torrents: Torrent[],
-    related?: RelationHeaderProps,
     trackerTorrents: Torrent[],
     selectAll: () => void,
     onShowRelations: (visible: boolean) => void,
@@ -544,7 +567,7 @@ function statCount(torrents: Torrent[]) {
 }
 
 export const Filters = React.memo(function Filters({
-    torrents, related, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError, relationsIncomplete,
+    torrents, trackerTorrents, currentFilters, setCurrentFilters, selectAll, onShowRelations, relationsError, relationsIncomplete,
 }: FiltersProps) {
     const config = useContext(ConfigContext);
     const serverConfig = useContext(ServerConfigContext);
@@ -774,30 +797,10 @@ export const Filters = React.memo(function Filters({
                     {t("filters.selectAllOnDoubleClick")}
                 </Menu.Item>
             </MemoSectionsContextMenu>
-            {related && <div className="related-filters" style={{ order: -1 }}>
-                <RelationHeader {...related} />
-                {relationsIncomplete && <Text
-                    size="sm"
-                    px="xs"
-                    c="orange"
-                    style={{ whiteSpace: "normal" }}
-                >
-                    {t("relations.incomplete")}
-                </Text>}
-                {overlapFilters.map((f) => <FilterRow
-                    key={f.name}
-                    id={f.name === "all" ? "" : `overlap-${f.name}`}
-                    filter={f}
-                    indented={f.name !== "all"}
-                    label={t(`relations.${f.name}`)}
-                    stats={statCount(torrents.filter(f.filter))}
-                    {...rowProps}
-                />)}
-            </div>}
             {sections[sectionsMap.Status].visible && <div style={{ order: sectionsMap.Status }}>
                 <Divider mx="sm" label={t("filters.sections.Status")} labelPosition="center" />
                 {statusFilters.map((parent) =>
-                    (parent.required === true ? related === undefined : statusFiltersVisibility[parent.name])
+                    (parent.required === true || statusFiltersVisibility[parent.name])
                     && [parent, ...(parent.children ?? [])].map((f) => {
                         const id = f === parent ? `status-${f.name}` : `status-${parent.name}-${f.name}`;
                         return <FilterRow
@@ -811,7 +814,7 @@ export const Filters = React.memo(function Filters({
                         />;
                     }))}
             </div>}
-            {showRelations && !related && <div style={{ order: sectionsMap.CrossSeed }}>
+            {showRelations && <div style={{ order: sectionsMap.CrossSeed }}>
                 <Divider
                     mx="sm"
                     mt="md"

@@ -193,7 +193,10 @@ function useSelectHandler<TData>(
     }, [getRowId, selectedReducer, setCurrent, table]);
 }
 
-function useTableVirtualizer(count: number): [React.MutableRefObject<HTMLElement | null>, number, Virtualizer<HTMLElement, Element>] {
+function useTableVirtualizer(
+    count: number,
+    initialOffset = 0,
+): [React.MutableRefObject<HTMLElement | null>, number, Virtualizer<HTMLElement, Element>] {
     const parentRef = useRef<HTMLElement | null>(null);
 
     const { value: fontSize } = useFontSize();
@@ -202,6 +205,7 @@ function useTableVirtualizer(count: number): [React.MutableRefObject<HTMLElement
 
     const rowVirtualizer = useVirtualizer({
         count,
+        initialOffset,
         getScrollElement: () => parentRef.current,
         overscan: 3,
         estimateSize: useCallback(() => rowHeight, [rowHeight]),
@@ -505,6 +509,7 @@ export function TrguiTable<TData>(props: {
     tablename: TableName,
     temporarySettings?: TableSettings,
     emptyMessage?: React.ReactNode,
+    scrollPosition?: React.MutableRefObject<ScrollToOptions>,
     tableRef?: React.MutableRefObject<TrguiTableRef | undefined>,
     columns: Array<ColumnDef<TData, unknown>>,
     data: TData[],
@@ -530,12 +535,12 @@ export function TrguiTable<TData>(props: {
     const onRowClick = useSelectHandler(
         table, props.selectedReducer, props.getRowId, props.setCurrent);
 
-    const [parentRef, rowHeight, virtualizer] = useTableVirtualizer(table.getRowModel().rows.length);
+    const { scrollPosition } = props;
+    const [parentRef, rowHeight, virtualizer] = useTableVirtualizer(table.getRowModel().rows.length, scrollPosition?.current.top);
 
-    const scrollToId = useMemo(() => {
-        return table.getRowModel().rows.findIndex(
-            (row) => props.getRowId(row.original) === props.scrollToRow?.id);
-    }, [props, table]);
+    const scrollToId = props.scrollToRow === undefined
+        ? -1
+        : table.getRowModel().rows.findIndex((row) => row.id === props.scrollToRow?.id);
 
     useEffect(() => {
         if (scrollToId >= 0) {
@@ -547,6 +552,17 @@ export function TrguiTable<TData>(props: {
 
     const headerRef = useRef<HTMLElement | null>(null);
     const [parentRefProxy, headerRefProxy, syncHeaderScroll] = useSynchronizedScroll(parentRef, headerRef);
+
+    // The virtualizer restores the vertical offset. Keep the header aligned with the restored column position.
+    useLayoutEffect(() => {
+        const element = parentRef.current;
+        if (!scrollPosition || !element) return;
+        element.scrollLeft = scrollPosition.current.left ?? 0;
+        syncHeaderScroll();
+        return () => {
+            scrollPosition.current = { left: element.scrollLeft, top: element.scrollTop };
+        };
+    }, [parentRef, scrollPosition, syncHeaderScroll]);
 
     return (
         <div className="torrent-table-container">

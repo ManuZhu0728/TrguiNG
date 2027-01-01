@@ -635,8 +635,8 @@
     },
     "relations": {
         "title": "Torrents relacionados",
-        "all": "Todos los relacionados",
-        "back": "Volver al torrent de origen",
+        "all": "Todos",
+        "back": "Volver",
         "exit": "Salir de la vista de relacionados",
         "overlap": "Coincidencia",
         "sharedFiles": "Archivos comunes",
