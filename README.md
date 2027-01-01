@@ -105,9 +105,9 @@ Transmission v2.40 or later is required.
 
 [Stable releases / 正式版](https://github.com/ManuZhu0728/TrguiNG/releases/latest) · [All releases, including Web UI betas / 全部版本（含 WebUI 测试版）](https://github.com/ManuZhu0728/TrguiNG/releases)
 
-In `1.5.1-r2-beta1`, `1.5.1` is the upstream release, `r2` is the second EE revision on that baseline, and `beta1` is its first Web UI test build. The About dialog and release notes identify the exact upstream commit.
+For `1.5.1-r2`, download `trguing-web-1.5.1-r2.zip` for the Web UI. Desktop installers use the numeric version `1.5.102`. This is the second EE revision based on upstream `1.5.1`, following `v1.5.1-ee`.
 
-`1.5.1-r2-beta1` 以原版 `1.5.1` 为基线。旧版 `v1.5.1-ee` 计作第一次发行，`r2` 表示同一基线的第二次修订，`beta1` 表示该修订的首个 WebUI 测试版。实际采用的上游提交见「关于」和发行说明。详见[设计与发布约定](docs/EE_DESIGN.md)。
+使用 `1.5.1-r2` 的 WebUI 请下载 `trguing-web-1.5.1-r2.zip`，桌面安装包采用数字版本号 `1.5.102`。旧版 `v1.5.1-ee` 是基于上游 `1.5.1` 的首次发行，`r2` 表示同一基线的第二次修订。详见[设计与发布约定](docs/EE_DESIGN.md)。
 
 [Build artifacts / 构建产物](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml) · [Development roadmap / 开发路线图](docs/EE_ROADMAP.md)
 
