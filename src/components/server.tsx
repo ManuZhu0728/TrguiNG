@@ -182,14 +182,22 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         || showRelationFilters || currentFilters.some((filter) => filter.id.startsWith("relation-"));
     const { data: relations, isError: relationsError, isLoading: checking } = useTorrentRelations(
         list !== undefined && showCounts, list);
-    const torrents = useMemo(() => {
-        if (!showCounts || relations === undefined) return list;
-        return list?.map((torrent) => {
+    const withRelatedCount = useMemo(() => {
+        if (relations === undefined) return undefined;
+        // React Query preserves unchanged torrent objects across polls.
+        const rows = new WeakMap<Torrent, Torrent>();
+        return (torrent: Torrent) => {
+            const cached = rows.get(torrent);
+            if (cached) return cached;
             const relation = relations.byId.get(torrent.id);
             if (relation === undefined || (relations.incomplete && relation.sharedFiles.size === 0)) return torrent;
-            return { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
-        });
-    }, [list, relations, showCounts]);
+            const row = { ...torrent, relatedCount: relation.sharedFiles.size + 1 };
+            rows.set(torrent, row);
+            return row;
+        };
+    }, [relations]);
+    const torrents = useMemo(() => showCounts && withRelatedCount ? list?.map(withRelatedCount) : list,
+        [list, showCounts, withRelatedCount]);
 
     const [currentTorrent, setCurrentTorrentInt] = useState<number>();
     const setCurrentTorrent = useCallback(

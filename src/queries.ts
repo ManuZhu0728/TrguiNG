@@ -16,10 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { hashQueryKey, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import type { CachedFileTree } from "cachedfiletree";
 import { ConfigContext, isDiffPollingEnabled, ServerConfigContext } from "config";
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, TorrentActionMethodsType, TorrentAddParams, TransmissionClient } from "rpc/client";
 import { useTransmissionClient } from "rpc/client";
 import type { Torrent, TorrentBase } from "rpc/torrent";
@@ -107,6 +107,7 @@ export function useTorrentList(enabled: boolean, fields: TorrentFieldsType[]) {
         queryFn: useCallback(async () => {
             const rpcVersion = client.sessionInfo["rpc-version"] as number ?? 0;
             const prev = queryClient.getQueryData<Torrent[]>(TorrentKeys.listAll(serverConfig.name, fields));
+            const processRow = (torrent: TorrentBase) => processTorrent(torrent, false, prefixesRe, client);
 
             // Diff polling fetches only torrents updated in the last minute
             // ("recently-active" ids) plus the ids of torrents removed in the
@@ -124,8 +125,7 @@ export function useTorrentList(enabled: boolean, fields: TorrentFieldsType[]) {
                         return prev;
                     }
 
-                    const processed = await Promise.all(changed.map(
-                        async (t: TorrentBase) => await processTorrent(t, false, prefixesRe, client)));
+                    const processed = await Promise.all(changed.map(processRow));
 
                     const merged = new Map<number, Torrent>();
                     const removedIds = new Set(removed ?? []);
@@ -142,23 +142,38 @@ export function useTorrentList(enabled: boolean, fields: TorrentFieldsType[]) {
             }
 
             const [torrents] = await client.getTorrents(fields);
-            return await Promise.all(torrents.map(
-                async (t: TorrentBase) => await processTorrent(t, false, prefixesRe, client)));
+            return await Promise.all(torrents.map(processRow));
         }, [client, fields, prefixesRe, serverConfig.name, serverConfig.diffPolling]),
     });
 }
 
+type RelationEntry = [id: number, name: string, downloadDir: string, pieceCount: number];
+
 export function useTorrentRelations(enabled: boolean, torrents?: Torrent[]) {
     const server = useContext(ServerConfigContext);
     const client = useTransmissionClient();
-    // The list only needs a new snapshot when paths or membership change.
-    // Removal always gets its own fresh snapshot, independent of the display.
-    const snapshot = useMemo(() => enabled
-        ? torrents?.map(({ id, name, downloadDir, pieceCount }) => [id, name, downloadDir, pieceCount]) ?? "remove"
-        : null, [enabled, torrents]);
+    // Speed and progress updates do not change the file paths. Reuse the last
+    // snapshot so React Query need not serialize thousands of entries again.
+    const previous = useRef<RelationEntry[]>();
+    const snapshot = useMemo(() => {
+        if (!enabled) return null;
+        if (!torrents) return "remove";
+        const last = previous.current;
+        if (last?.length === torrents.length && torrents.every((torrent, i) => {
+            const [id, name, dir, pieces] = last[i];
+            return torrent.id === id && torrent.name === name && torrent.downloadDir === dir && torrent.pieceCount === pieces;
+        })) return last;
+        return torrents.map<RelationEntry>((t) => [t.id, t.name, t.downloadDir, t.pieceCount]);
+    }, [enabled, torrents]);
+    useEffect(() => {
+        previous.current = Array.isArray(snapshot) ? snapshot : undefined;
+    }, [snapshot]);
+    const queryKey = useMemo(() => [server.name, "relations", snapshot], [server.name, snapshot]);
+    const queryHash = useMemo(() => hashQueryKey(queryKey), [queryKey]);
 
     return useQuery({
-        queryKey: [server.name, "relations", snapshot],
+        queryKey,
+        queryHash,
         enabled,
         cacheTime: 0,
         keepPreviousData: enabled && torrents !== undefined,

@@ -25,7 +25,8 @@ import type {
     ColumnOrderState, AccessorKeyColumnDef, Header, HeaderGroup,
 } from "@tanstack/react-table";
 import {
-    useReactTable, getCoreRowModel, getSortedRowModel, getExpandedRowModel, flexRender,
+    createCell, createRow, memo as tableMemo, useReactTable,
+    getCoreRowModel, getSortedRowModel, getExpandedRowModel, flexRender,
 } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -45,6 +46,29 @@ const defaultColumn = {
     size: 150,
     maxSize: 2000,
 };
+
+// The torrent list is flat and React Query reuses unchanged items across polls.
+// Reuse a row only while both its data and its unsorted index are unchanged.
+function getTorrentRowModel<TData>(getRowId: (item: TData) => string) {
+    return (table: Table<TData>) => {
+        let previous: Array<Row<TData>> = [];
+        return tableMemo(
+            () => [table.options.data],
+            (data) => {
+                const rowsById: Record<string, Row<TData>> = {};
+                const rows = data.map((item, index) => {
+                    const old = previous[index];
+                    const row = old?.original === item ? old : createRow(table, getRowId(item), item, index, 0);
+                    rowsById[row.id] = row;
+                    return row;
+                });
+                previous = rows;
+                return { rows, flatRows: rows, rowsById };
+            },
+            { key: "getTorrentRowModel" },
+        );
+    };
+}
 
 function useTable<TData>(
     tablename: TableName,
@@ -117,7 +141,7 @@ function useTable<TData>(
             sorting,
             rowSelection,
         },
-        getCoreRowModel: getCoreRowModel(),
+        getCoreRowModel: tablename === "torrents" ? getTorrentRowModel(getRowId) : getCoreRowModel(),
         getExpandedRowModel: getExpandedRowModel(),
         getSortedRowModel: getSortedRowModel(),
     });
@@ -267,17 +291,21 @@ export function useStandardSelect(): [string[], TableSelectReducer] {
 }
 
 function InnerRow<TData>(props: {
+    table: Table<TData>,
     row: Row<TData>,
     expanded: boolean | undefined,
     columnSizing: ColumnSizingState,
     columnVisibility: VisibilityState,
     columnOrder: ColumnOrderState,
 }) {
+    // Keep cell instances in the visible rows only. Caching them on the row
+    // model retains every cell visited while scrolling through a large list.
     return <>
-        {props.row.getVisibleCells().map((cell) => {
+        {props.table.getVisibleLeafColumns().map((column) => {
+            const cell = createCell(props.table, props.row, column, column.id);
             return (
-                <div key={cell.id} className="td" style={{ width: cell.column.getSize() }}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                <div key={cell.id} className="td" style={{ width: column.getSize() }}>
+                    {flexRender(column.columnDef.cell, cell.getContext())}
                 </div>
             );
         })}
@@ -301,6 +329,7 @@ export function useRowSelected() {
 }
 
 function TableRow<TData>(props: {
+    table: Table<TData>,
     row: Row<TData>,
     selected: boolean,
     descendantSelected: boolean,
@@ -611,6 +640,7 @@ export function TrguiTable<TData>(props: {
                             return <MemoizedTableRow<TData>
                                 key={props.getRowId(row.original)}
                                 {...{
+                                    table,
                                     row,
                                     selected: row.getIsSelected(),
                                     descendantSelected: rowsWithSelectedDescendants.has(row.id),
@@ -658,10 +688,10 @@ export function EditableNameField(props: EditableNameFieldProps) {
     const [showNameTooltip, setShowNameTooltip] = useState(false);
 
     useLayoutEffect(() => {
-        if (innerRef.current != null) {
+        if (isHover && innerRef.current != null) {
             setShowNameTooltip(hasEllipsis(innerRef.current));
         }
-    }, [isHover, isRenaming]);
+    }, [isHover, isRenaming, props.currentName]);
 
     const onTextKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "Enter") {

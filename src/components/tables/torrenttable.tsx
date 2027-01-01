@@ -410,6 +410,8 @@ export function DateField(props: TableFieldProps) {
 }
 
 export function DateDiffField(props: TableFieldProps) {
+    // Refresh the relative time on list updates even when this torrent is unchanged.
+    useServerTorrentData();
     const { t } = useTranslation();
     const config = useContext(ConfigContext);
     const date = props.torrent[props.fieldName] > 0
