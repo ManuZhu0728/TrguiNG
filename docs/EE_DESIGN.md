@@ -37,7 +37,19 @@ WebUI 和桌面端的“关于”及下载文件名都使用对外版本。Actio
 
 ## 分支与构建
 
-- `master` 是默认分支，保存已验收的正式版代码。后续开发沿用 `ee-next`，上游同步和功能改动先在这里集成。较大的改动可以开短期功能分支，完成后合回 `ee-next`。
+### 分支管理
+
+- **开发与 Beta** 在 `ee-next` 上集成上游更新和新功能，并从该分支打 Web Beta 标签。较大的改动可以从 `ee-next` 开短期功能分支，完成后合回。
+- **正式版维护** 当前正式版的文档、构建和发版流程修正通过验证后，及时同步到默认分支 `master`，让仓库首页的 README 和手动构建结果与公开版本一致。`master` 可以比正式版标签多出这些维护提交，已发布的标签保持不变。
+- **正式发布** 将验收通过的代码合入 `master` 并推送，确认远端提交后再从 `master` 打正式标签。具体步骤见[发布顺序](#发布顺序)。
+
+同步维护改动前，先执行 `git fetch origin`，再用 `git log --oneline origin/master..origin/ee-next` 核对待合入的提交。
+
+- 如果只有已验证的维护改动，在最新的 `master` 上执行 `git merge --ff-only origin/ee-next`，然后推送 `master`。
+- 如果 `ee-next` 已包含下一版功能或 Beta 版本配置，基于最新的 `master` 单独提交维护改动，验证并推送后再将 `master` 合回 `ee-next`。
+
+### 构建
+
 - 普通推送触发 [Lint](../.github/workflows/lint.yml)，按文件变化执行检查。上游的[每周构建检查](../.github/workflows/weekly_check_commits.yml) 仅在上游仓库运行。
 - 试用开发分支的最新代码时，在 [Actions → build](https://github.com/ManuZhu0728/TrguiNG/actions/workflows/build.yml) 选择 **Run workflow → ee-next**，从该次运行的 **Artifacts** 下载。手动构建沿用分支的版本号，`betaN` 只打 Web 包，`stable` 同时打桌面包，两者都不创建 Release。
 

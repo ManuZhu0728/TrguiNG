@@ -109,8 +109,12 @@ librsvg2-dev, patchelf, libasound2-dev, libfontconfig-dev.
 - CI (`.github/workflows/`): `lint.yml` checks changed source paths.
   Run `build.yml` manually for artifacts. Weekly builds and AUR publishing
   run only in the upstream repository.
-- Follow [the EE release process](docs/EE_DESIGN.md). Tag Web betas on
-  `ee-next`. Merge into `master` and push it before tagging a stable release.
+- Follow [the EE branch policy](docs/EE_DESIGN.md#分支管理). Integrate upstream
+  changes and new features on `ee-next` and tag Web betas there. Promptly sync
+  verified documentation, build and release workflow fixes for the current
+  stable version to `master`. Keep unreleased features and beta settings on `ee-next`.
+- Follow [the EE release process](docs/EE_DESIGN.md#发布顺序). Merge into
+  `master` and push it before tagging a stable release from that branch.
   Compare stable releases and the first beta with the previous stable EE
   release. Compare later betas with the preceding beta in the same cycle.
 - No test suite in the repo. Verify changes by running the app (dev server +
